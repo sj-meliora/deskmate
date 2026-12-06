@@ -1,0 +1,8 @@
+# deskmate
+
+출근해서 여는 한 화면. 해야 할 일(IMS · GitHub 이슈 · 직접 적은 것)과 노트를 같이 보여주는 개인 업무 비서예요.
+
+- 요구사항: [REQUIREMENTS.md](REQUIREMENTS.md)
+- 짝이 되는 저장소: [thinking-aloud](https://github.com/sj-meliora/thinking-aloud) — deskmate 에서 쓴 고찰을 발행하고 대화하는 곳
+
+아직 요구사항을 정리하는 단계이고 코드는 없어요.
