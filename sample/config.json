@@ -1,0 +1,4 @@
+{
+  "ims": { "doneStatuses": ["완료"] },
+  "github": { "repos": ["example/build-tools", "example/test-map", "example/night-log"] }
+}

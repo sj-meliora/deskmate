@@ -1,0 +1,10 @@
+{
+  "todos": [
+    { "id": "t1", "title": "PLAT-101 재현 로그 첨부", "due": "2026-12-07", "done": false, "createdAt": "2026-12-05T09:10:00+09:00" },
+    { "id": "t2", "title": "example/test-map#8 리뷰 의견 정리", "due": null, "done": false, "createdAt": "2026-12-05T14:00:00+09:00" },
+    { "id": "t3", "title": "주간 보고 초안 확인", "due": "2026-12-07", "done": false, "createdAt": "2026-12-04T17:30:00+09:00" },
+    { "id": "t4", "title": "회의실 예약", "due": null, "done": false, "createdAt": "2026-12-06T10:00:00+09:00" },
+    { "id": "t5", "title": "PLAT-118 기존 양식 모으기", "due": "2026-12-03", "done": true, "createdAt": "2026-12-01T09:00:00+09:00", "doneAt": "2026-12-03T16:20:00+09:00" }
+  ],
+  "focus": { "example/test-map#8": true }
+}
