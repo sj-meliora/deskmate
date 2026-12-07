@@ -11,6 +11,22 @@ export const HANDOFF_MARK = '[[사내 모델로]]';
 const INHOUSE_WORDS = /(?<![a-z])(ims|jira)(?![a-z])|confluence|컨플루언스|주간\s*보고/i;
 export const needsInhouse = (text) => INHOUSE_WORDS.test(text);
 
+/**
+ * 대화창으로 보낸 카드를 Claude 에게 넘길 지시문으로 바꾼다 (DP-18).
+ * 카드의 내용은 서버가 자기 데이터에서 찾은 것이고, 딸린 일·이력·노트는 Claude 가 작업 폴더에서 직접 읽는다.
+ * @param {{src:'gh'|'own', ref:string, title:string}} card
+ */
+export function cardPrompt(card) {
+  const what = card.src === 'gh'
+    ? `GitHub 항목 ${card.ref} "${card.title}" (collected/github.json)`
+    : `직접 적은 할 일 "${card.title}" (todos.json 의 id ${card.ref})`;
+  return [
+    `대화창으로 카드 하나를 받았어요: ${what}`,
+    '작업 폴더의 자료에서 이 카드와 이 카드에 딸린 할 일, 이력, 이 카드가 적힌 노트를 찾아서 지금 상태를 짧게 정리해 주세요.',
+    '아직 아무것도 고치지 말고, 정리한 뒤에 이어서 무엇을 할지 두세 가지 보기를 들어 물어봐 주세요.',
+  ].join('\n');
+}
+
 // 파일 읽기와, notes/ · todos.json 에 대한 쓰기만 허용한다. 명령 실행과 네트워크 도구는 목록에 없다 (DP-10).
 // 읽기는 따로 허용하지 않는다. dontAsk 모드에서는 작업 폴더 안의 읽기만 통과하고, 폴더 밖의 읽기는 거절된다.
 // 읽기 도구를 이름만으로 허용하면 폴더 밖의 파일까지 읽을 수 있게 된다.

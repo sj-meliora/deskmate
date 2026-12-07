@@ -2,7 +2,7 @@
 :root{
   color-scheme:light;
   --bg:#f8f9fb; --surface:#ffffff; --sunk:#eef1f5; --ink:#17212d; --muted:#5a6878; --line:#dfe4ea;
-  --accent:#2757c9; --on-accent:#ffffff; --attn:#b8501b; --done:#1b7f55; --inhouse:#6b3fa0;
+  --accent:#3f66bf; --accent-soft:#e7eefb; --on-accent:#27478c; --attn:#b8501b; --done:#1b7f55; --inhouse:#6b3fa0;
   --sans:system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
   --mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;
 }
@@ -36,7 +36,12 @@ a{color:var(--accent)}
 @media (max-width:720px){.two{grid-template-columns:minmax(0,1fr)}}
 
 .card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
-.card.first{background:#edf3fd;border-color:#bfd0f3}
+/* 누른 카드만 강조한다 (FR-32, DP-20). 배경색은 출처 표시와 기한에 이미 쓰고 있어서 테두리와 그림자로 표시한다. */
+.card[draggable="true"]{cursor:pointer}
+.card[draggable="true"]:hover{border-color:#b9c3d0}
+.card[draggable="true"]:active{cursor:grabbing}
+.card.selected,.card.selected:hover{border-color:#5a6878;box-shadow:0 0 0 1px #5a6878,0 6px 18px rgba(23,33,45,.10)}
+.card.selected .rank{color:var(--ink)}
 .row{display:flex;gap:10px;align-items:flex-start;min-width:0}
 .row .main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .title{font-weight:600;overflow-wrap:anywhere}
@@ -52,7 +57,6 @@ a{color:var(--accent)}
 .chk{flex:none;width:18px;height:18px;margin-top:3px;border-radius:5px;box-shadow:inset 0 0 0 2px var(--line);display:grid;place-items:center;font-size:12px;color:#fff}
 .done .chk{background:var(--done);box-shadow:none}
 .rank{flex:none;min-width:14px;font-size:17px;font-weight:700;line-height:1.45;color:var(--muted);text-align:right}
-.card.first .rank{color:var(--accent)}
 .more{align-self:flex-start;font-size:12.5px;font-weight:600;color:var(--muted);padding:1px 8px 1px 6px;border-radius:6px;display:flex;gap:5px;align-items:center}
 .more:hover{background:var(--sunk);color:var(--ink)}
 .more .caret{display:inline-block;transition:transform .12s ease;font-size:10px}
@@ -61,12 +65,14 @@ a{color:var(--accent)}
 .why{font-size:13px;color:var(--muted)}
 .add{display:flex;gap:8px}
 .add input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
-.btn{padding:7px 14px;border-radius:8px;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:14px;white-space:nowrap}
-.btn.ghost{background:var(--surface);color:var(--accent);box-shadow:inset 0 0 0 1px var(--line)}
-.btn[disabled]{background:var(--sunk);color:var(--muted);cursor:not-allowed}
+/* 색을 채우는 곳(버튼, 눌린 단추, 내 말풍선)은 옅은 바탕에 짙은 글자를 쓴다 (DP-20). */
+.btn{padding:7px 14px;border-radius:8px;background:var(--accent-soft);color:var(--on-accent);font-weight:600;font-size:14px;white-space:nowrap}
+.btn:hover{background:#dbe5f8}
+.btn.ghost,.btn.ghost:hover{background:var(--surface);color:var(--accent);box-shadow:inset 0 0 0 1px var(--line)}
+.btn[disabled],.btn[disabled]:hover{background:var(--sunk);color:var(--muted);cursor:not-allowed}
 .filters{display:flex;flex-wrap:wrap;gap:6px}
 .pill{padding:3px 12px;border-radius:14px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);font-size:13px;font-weight:600;color:var(--muted)}
-.pill[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);box-shadow:none}
+.pill[aria-pressed="true"]{background:var(--accent-soft);color:var(--on-accent);box-shadow:none}
 .tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
 table{border-collapse:collapse;width:100%;font-size:14px;min-width:520px}
 th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
@@ -78,7 +84,7 @@ tr:last-child td{border-bottom:0}
 .big{font-size:20px;font-weight:700}
 .note-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 button.card{width:100%;transition:border-color .12s ease}
-button.card:hover{border-color:var(--accent)}
+button.card:hover{border-color:#b9c3d0}
 .excerpt{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .back{color:var(--accent);font-weight:600;font-size:14px;align-self:flex-start}
 .notehead{display:flex;flex-direction:column;gap:6px}
@@ -116,15 +122,29 @@ button.card:hover{border-color:var(--accent)}
 @media (max-width:980px){.shell{grid-template-columns:minmax(0,1fr)}}
 .chat{position:sticky;top:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;height:min(680px,calc(100vh - 24px));min-height:420px}
 @media (max-width:980px){.chat{position:static;height:560px}}
-.chathead{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:6px 8px;flex-wrap:wrap}
+.chathead{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px}
 .chathead h2{font-size:14px;font-weight:650}
-.chatacts{display:flex;gap:10px}
-.model{font-size:12px;font-weight:700;padding:3px 10px;border-radius:12px;background:#e6ecfb;color:#2046a8}
-.chat.inhouse .model{background:#ece6f6;color:var(--inhouse)}
+/* 머리 부분에는 모델을 고르는 버튼 하나만 둔다 (DP-16). */
+.modelpick{position:relative}
+.modelbtn{display:flex;align-items:center;gap:7px;padding:4px 10px 4px 9px;border-radius:8px;font-size:12.5px;font-weight:600;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);background:var(--surface)}
+.modelbtn:hover,.modelbtn[aria-expanded="true"]{background:var(--sunk)}
+.modelbtn[disabled]{color:var(--muted);cursor:default;background:var(--surface)}
+.modelbtn .caret{font-size:10px;color:var(--muted)}
+.dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.chat.inhouse .modelbtn .dot,.menu .inhouse .dot{background:var(--inhouse)}
+.menu{position:absolute;right:0;top:calc(100% + 6px);z-index:5;width:270px;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(23,33,45,.12);display:flex;flex-direction:column;gap:2px}
+.menu[hidden]{display:none}
+.menu button{display:flex;align-items:flex-start;gap:9px;padding:8px 10px;border-radius:7px;width:100%}
+.menu button:hover{background:var(--sunk)}
+.menu .dot{margin-top:7px}
+.mtext{flex:1;min-width:0;display:flex;flex-direction:column}
+.mname{font-size:13px;font-weight:600}
+.mdesc{font-size:12px;color:var(--muted)}
+.check{flex:none;width:14px;font-size:12px;color:var(--ink);margin-top:2px}
 .chat.inhouse{border-color:var(--inhouse)}
 .log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
 .msg{max-width:92%;padding:8px 12px;border-radius:12px;font-size:14px;overflow-wrap:anywhere;white-space:pre-line}
-.msg.me{align-self:flex-end;background:var(--accent);color:var(--on-accent);border-bottom-right-radius:4px}
+.msg.me{align-self:flex-end;background:var(--accent-soft);color:var(--on-accent);border-bottom-right-radius:4px}
 .msg.ai{align-self:flex-start;background:var(--sunk);border-bottom-left-radius:4px;white-space:normal;display:flex;flex-direction:column;gap:6px;min-width:0}
 .msg.ai h3,.msg.ai h4,.msg.ai h5,.msg.ai h6{font-size:14px;font-weight:650}
 .msg.ai ul,.msg.ai ol{display:flex;flex-direction:column;gap:2px;padding-left:20px}
@@ -137,11 +157,18 @@ button.card:hover{border-color:var(--accent)}
 .msg.sys{align-self:center;background:none;color:var(--muted);font-size:12.5px;text-align:center;padding:0}
 .msg.sys.warn{color:var(--attn)}
 .msg .btn{align-self:flex-start;font-size:13px;padding:5px 12px}
-.sugg{padding:0 14px 8px;display:flex;flex-wrap:wrap;gap:6px}
-.sugg button{font-size:12.5px;padding:3px 10px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line);color:var(--muted)}
-.sugg button:hover{color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+/* 대화창으로 보낸 카드 (FR-31) */
+.msg.me.cardmsg{background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 1px #b9c3d0;display:flex;gap:8px;align-items:flex-start;white-space:normal;font-weight:600}
+.msg.me.cardmsg .src{margin-top:1px}
+/* 카드를 끄는 동안에는 대화창이 놓을 자리로 보인다. */
+body.dragging-card .chat{border-color:var(--accent);border-style:dashed}
+.chat.drop{background:#f3f6fd;box-shadow:0 0 0 3px #dbe5f8}
+.chat.drop .log::after{content:"여기에 놓으면 비서가 이 카드를 파악해요";align-self:center;margin-top:auto;padding:10px 14px;border-radius:10px;background:var(--accent-soft);color:var(--on-accent);font-size:13px;font-weight:600}
+/* 슬래시 명령 목록 (FR-33) */
+.slash{margin:0 14px 6px;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:0 4px 14px rgba(23,33,45,.08);display:flex;flex-direction:column;gap:2px}
+.slash[hidden]{display:none}
+.slash button{display:flex;align-items:baseline;gap:10px;padding:6px 10px;border-radius:7px;width:100%}
+.slash button:hover{background:var(--sunk)}
+.slash .mono{font-weight:600}
 .chatform{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
 .chatform input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
-.switch{font-size:12.5px;font-weight:600;color:var(--accent)}
-.switch:hover{text-decoration:underline}
-.switch[disabled]{color:var(--muted);cursor:default;text-decoration:none}

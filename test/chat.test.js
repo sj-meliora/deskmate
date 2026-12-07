@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ClaudeChat, claudeArgs, needsInhouse } from '../server/chat.js';
+import { ClaudeChat, cardPrompt, claudeArgs, needsInhouse } from '../server/chat.js';
+import { COMMANDS, pick, suggest } from '../web/commands.js';
 import { createServer } from '../server/main.js';
 import { Store } from '../server/store.js';
 import { ROOT } from '../server/datadir.js';
@@ -165,4 +166,70 @@ test('빈 메시지는 400, 연결이 없으면 503 으로 답하고, 새 대화
   t.after(() => bare.server.close());
   assert.equal((await bare.post({ text: '안녕' })).status, 503);
   assert.equal((await bare.post({ text: '주간 보고 써 줘' })).events[0].type, 'handoff', '넘기라는 안내는 연결이 없어도 한다');
+});
+
+test('GitHub 카드와 직접 적은 할 일은 서버가 찾은 내용으로 지시문을 만들어 Claude 에게 보낸다', async (t) => {
+  const { server, post, calls } = await startServer();
+  t.after(() => server.close());
+  // 화면이 함께 보낸 글(label, text)은 쓰지 않는다 (DP-18).
+  const gh = await post({ card: { src: 'gh', ref: 'example/test-map#8', label: '화면이 지어낸 제목' }, text: '이 글은 무시된다' });
+  assert.equal(gh.status, 200);
+  assert.equal(gh.events.at(-1).type, 'done');
+  await post({ card: { src: 'own', ref: 't1' } });
+  const [a, b] = calls();
+  assert.match(a.prompt, /example\/test-map#8 "관계 조회 화면 정렬 수정"/);
+  assert.match(a.prompt, /무엇을 할지/);
+  assert.ok(!a.prompt.includes('화면이 지어낸 제목') && !a.prompt.includes('무시된다'));
+  assert.match(b.prompt, /"PLAT-101 재현 로그 첨부" \(todos\.json 의 id t1\)/);
+  assert.equal(cardPrompt({ src: 'gh', ref: 'o/r#1', title: '제목' }).split('\n').length, 3);
+});
+
+test('IMS 카드는 Claude 에게 보내지 않고 사내 모델로 바꾸라고 안내한다', async (t) => {
+  const { server, post, calls } = await startServer();
+  t.after(() => server.close());
+  const { events } = await post({ card: { src: 'ims', ref: 'PLAT-101' } });
+  assert.equal(events[0].type, 'handoff');
+  assert.match(events[0].text, /본문과 댓글/);
+  assert.deepEqual(events[1], { type: 'done', changed: false });
+  const inhouse = await post({ card: { src: 'ims', ref: 'PLAT-101' }, model: 'inhouse' });
+  assert.match(inhouse.events[0].text, /아직 연결하지 않았어요/);
+  assert.equal(calls().length, 0, 'Claude Code 를 띄우지 않았다');
+
+  const bare = await startServer({ withChat: false });
+  t.after(() => bare.server.close());
+  assert.equal((await bare.post({ card: { src: 'ims', ref: 'PLAT-101' } })).events[0].type, 'handoff');
+  assert.equal((await bare.post({ card: { src: 'gh', ref: 'example/test-map#8' } })).status, 503);
+});
+
+test('알아볼 수 없는 카드와 목록에 없는 카드는 받지 않는다', async (t) => {
+  const { server, post, calls } = await startServer();
+  t.after(() => server.close());
+  for (const card of [null, 'PLAT-101', {}, { src: 'note', ref: 'x' }, { src: 'gh' }, { src: 'gh', ref: 8 }]) assert.equal((await post({ card })).status, 400, JSON.stringify(card));
+  for (const card of [{ src: 'ims', ref: 'NOPE-1' }, { src: 'gh', ref: 'PLAT-101' }, { src: 'own', ref: 'PLAT-101' }]) assert.equal((await post({ card })).status, 404, JSON.stringify(card));
+  assert.equal(calls().length, 0);
+});
+
+test('/ 로 시작하는 메시지는 Claude 에게 보내지 않는다', async (t) => {
+  const { server, post, calls } = await startServer();
+  t.after(() => server.close());
+  for (const text of ['/clear', '/today', '  /compact 지금', '/']) assert.equal((await post({ text })).status, 400, text);
+  assert.equal((await post({ text: '경로는 a/b 예요' })).status, 200);
+  assert.equal(calls().length, 1);
+});
+
+test('슬래시 명령은 적은 글로 시작하는 것을 보여주고, 하나로 정해지면 그것을 고른다', () => {
+  const names = (list) => list.map((c) => c.name);
+  assert.deepEqual(names(suggest('/')), names(COMMANDS));
+  assert.deepEqual(names(suggest('/t')), ['/today']);
+  assert.deepEqual(names(suggest('/x')), []);
+  assert.deepEqual(names(suggest('/today 지금')), [], '명령 뒤에 글을 적기 시작하면 목록을 닫는다');
+  assert.deepEqual(names(suggest('오늘 / 내일')), []);
+  assert.equal(pick('/clear').command.name, '/clear');
+  assert.equal(pick('/c').command.name, '/clear');
+  assert.equal(pick('/to 지금').command.name, '/today');
+  assert.deepEqual(pick('/nope 1'), { name: '/nope', command: null });
+  assert.equal(pick('/').command, null, '여럿이 맞으면 고르지 않는다');
+  const two = [{ name: '/today' }, { name: '/todo' }];
+  assert.equal(pick('/tod', two).command, null);
+  assert.equal(pick('/todo', two).command.name, '/todo');
 });

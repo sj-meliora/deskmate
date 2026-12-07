@@ -1,16 +1,16 @@
 // deskmate 화면. 오늘 · 할 일 · 노트 (1단계: FR-1–FR-15). 대화창은 chat.js 에 있다.
-// 모양은 docs/mockup 의 시안을 따르고, 엮기와 집중 판정은 서버와 같은 규칙(shared/)을 쓴다.
+// 모양은 docs/prototype 의 시안을 따르고, 엮기와 집중 판정은 서버와 같은 규칙(shared/)을 쓴다.
 
 import { buildCards, isDone, isLate, inFocus, focusEntries, openCards, dueOf } from '/shared/rules.js';
 import { renderMarkdown, firstLine } from '/shared/markdown.js';
 import { h } from '/web/dom.js';
-import { initChat } from '/web/chat.js';
+import { CARD_TYPE, initChat } from '/web/chat.js';
 
 const view = document.getElementById('view');
 let S = null; // 서버에서 받은 상태
 
 // 화면에만 있는 상태. data/ 에는 넣지 않는다 (DP-16).
-const ui = { src: 'all', showDone: false, open: {}, note: null, noteEdit: false, noteType: 'all', noteTag: null, noteQuery: '' };
+const ui = { selected: null, src: 'all', showDone: false, open: {}, note: null, noteEdit: false, noteType: 'all', noteTag: null, noteQuery: '' };
 
 async function api(method, path, body) {
   const res = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -90,10 +90,35 @@ function adder(placeholder, onAdd, withDue) {
   return h('form', { class: 'add', on: { submit: (e) => { e.preventDefault(); const t = input.value.trim(); if (t) onAdd(t, due && due.value ? due.value : null); } } }, [input, due, h('button', { class: 'btn ghost', type: 'submit', text: '추가' })]);
 }
 
+/** 대화창으로 보낼 때 카드를 가리키는 값. 서버에는 종류와 키만 가고, label 은 대화 기록에 보여줄 때만 쓴다 (DP-18). */
+function cardRef(c) {
+  const i = c.item;
+  if (c.src === 'ims') return { src: 'ims', ref: i.key, label: `${i.key} ${i.title}` };
+  if (c.src === 'gh') return { src: 'gh', ref: i.ref, label: `${i.ref} ${i.title}` };
+  return { src: 'own', ref: i.id, label: i.title };
+}
+
 function card(c, opts = {}) {
   const keep = (k) => (ui.showDone || !done(k)) && !(opts.hideFocus && focused(k));
   const kids = c.kids.filter(keep);
-  const el = h('div', { class: `card${opts.rank === 1 ? ' first' : ''}` }, [line(c, opts)]);
+  const el = h('div', { class: `card${opts.toChat && ui.selected === c.id ? ' selected' : ''}` }, [line(c, opts)]);
+  if (opts.toChat) {
+    // 누른 카드만 강조한다 (FR-32, DP-20). 카드 안의 링크·버튼·입력을 누를 때는 선택을 바꾸지 않는다.
+    el.setAttribute('aria-selected', ui.selected === c.id ? 'true' : 'false');
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('a,button,input,textarea,form')) return;
+      ui.selected = ui.selected === c.id ? null : c.id;
+      render();
+    });
+    // 카드를 끌어다 대화창에 놓으면 비서에게 보낸다 (FR-31).
+    el.setAttribute('draggable', 'true');
+    el.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData(CARD_TYPE, JSON.stringify(cardRef(c)));
+      e.dataTransfer.effectAllowed = 'copy';
+      document.body.classList.add('dragging-card');
+    });
+    el.addEventListener('dragend', () => document.body.classList.remove('dragging-card'));
+  }
   const canAdd = opts.addChild && c.src !== 'own';
   if (kids.length || canAdd) {
     // 딸린 일은 접어 두고, 눌렀을 때만 펼친다.
@@ -178,7 +203,7 @@ const VIEWS = {
     const open = openCards(all, S.focus, S.today, S.doneStatuses);
     const ordered = focus.some((f) => f.why);
     view.appendChild(sec('오늘 집중할 일', ordered ? '순서는 수집한 항목을 바탕으로 정했어요' : '기한이 빠른 순서예요',
-      focus.length ? focus.map((f, n) => card(f.card, { rank: n + 1, why: f.why, focusBtn: true })) : [h('p', { class: 'hint', text: '오늘 집중할 일이 없어요.' })]));
+      focus.length ? focus.map((f, n) => card(f.card, { rank: n + 1, why: f.why, focusBtn: true, toChat: true })) : [h('p', { class: 'hint', text: '오늘 집중할 일이 없어요.' })]));
     view.appendChild(h('p', { class: 'hint' }, [open.length ? `그 밖에 열려 있는 일이 ${open.length}건 있어요. ` : '그 밖에 열려 있는 일은 없어요. ', h('a', { href: '#tasks', text: '할 일에서 보기' })]));
     view.appendChild(sec('바로 추가', '제목에 IMS 키나 org/repo#번호를 넣으면 그 카드에 붙어요',
       [adder('할 일을 적어 보세요', (t, due) => act('POST', '/api/todos', { title: t, due }), true)]));
@@ -199,7 +224,7 @@ const VIEWS = {
         pill(ui.showDone, '완료한 것 포함', () => { ui.showDone = !ui.showDone; render(); }),
       ]),
       adder('할 일을 적어 보세요', (t, due) => act('POST', '/api/todos', { title: t, due }), true),
-      ...(shown.length ? shown.map((c) => card(c, { focusBtn: true, addChild: true, del: true })) : [h('p', { class: 'hint', text: '조건에 맞는 일이 없어요.' })]),
+      ...(shown.length ? shown.map((c) => card(c, { focusBtn: true, addChild: true, del: true, toChat: true })) : [h('p', { class: 'hint', text: '조건에 맞는 일이 없어요.' })]),
     ]));
     view.appendChild(sec('IMS 담당 이슈', '읽기 전용 · 원본은 링크에서 확인해요', [
       h('div', { class: 'tablewrap' }, [h('table', {}, [
