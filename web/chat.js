@@ -1,30 +1,33 @@
-// 대화창 (FR-22, FR-30, DP-10, DP-11, DP-16).
+// 대화창 (FR-22, FR-30, FR-31, FR-33, DP-10, DP-11, DP-16, DP-18, DP-21).
 // 화면을 바꿔도 내용이 남도록 #view 바깥에 있고, 대화 기록은 이 페이지의 메모리에만 둔다.
 
 import { renderMarkdown } from '/shared/markdown.js';
 import { h } from '/web/dom.js';
+import { COMMANDS, pick, suggest } from '/web/commands.js';
 
 const HANDOFF_TEXT = '이 지시는 IMS 나 Confluence 를 다뤄야 해서 지금 모델로는 처리하지 않아요. 사내 모델로 바꾸면 이어서 처리할게요.';
 const TOOL_TEXT = { Read: '읽는 중', Glob: '찾는 중', Grep: '찾는 중', Edit: '고치는 중', Write: '쓰는 중' };
-const SUGGESTIONS = ['오늘은 뭐부터 할까?', '최근에 상태가 바뀐 일을 알려 줘'];
+
+/** 끌어다 놓을 때 카드를 담는 형식. 이 이름으로 온 것만 카드로 받는다. */
+export const CARD_TYPE = 'application/x-deskmate-card';
+const SRC_LABEL = { ims: 'IMS', gh: 'GitHub', own: '할 일' };
 
 export function initChat({ onChanged }) {
   const chatEl = document.getElementById('chat');
   const logEl = document.getElementById('log');
   const input = document.getElementById('chatinput');
   const sendBtn = document.getElementById('chatsend');
-  const switchBtn = document.getElementById('switch');
-  const newBtn = document.getElementById('newchat');
+  const modelBtn = document.getElementById('modelbtn');
+  const modelMenu = document.getElementById('modelmenu');
+  const slashEl = document.getElementById('slash');
 
   // inhouse: 지금 사내 모델과 대화하는지. pending: 사내 모델로 넘기려고 붙들어 둔 지시 한 건.
   const chat = { inhouse: false, pending: null, busy: false, stop: null, log: [] };
 
   function drawHead() {
     chatEl.classList.toggle('inhouse', chat.inhouse);
-    document.getElementById('model').textContent = chat.inhouse ? '사내 모델' : 'Claude Code · 외부 모델';
-    switchBtn.textContent = chat.inhouse ? 'Claude Code 로 돌아가기' : '사내 모델로 바꾸기';
-    switchBtn.disabled = chat.busy;
-    newBtn.disabled = chat.busy;
+    document.getElementById('model').textContent = chat.inhouse ? '사내 모델' : 'Claude Code';
+    modelBtn.disabled = chat.busy;
     sendBtn.textContent = chat.busy ? '멈추기' : '보내기';
   }
 
@@ -51,14 +54,15 @@ export function initChat({ onChanged }) {
     toBottom();
   }
 
-  function onEvent(ev, entry, text) {
+  function onEvent(ev, entry, payload) {
     if (ev.type === 'text') { entry.text += ev.text; entry.working = null; }
     else if (ev.type === 'tool') entry.working = `${ev.target ? `${ev.target} ` : ''}${TOOL_TEXT[ev.name] || '확인하는 중'}`;
     else if (ev.type === 'notice') { entry.text = ev.text; entry.working = null; }
     else if (ev.type === 'handoff') {
       // 넘길 지시는 한 건만 붙들어 둔다. 그 앞의 대화는 사내 모델로 넘기지 않는다 (DP-11).
-      chat.pending = text;
-      entry.text = entry.text.trim() ? `${entry.text.trim()}\n\n${HANDOFF_TEXT}` : HANDOFF_TEXT;
+      chat.pending = payload;
+      const why = ev.text || HANDOFF_TEXT;
+      entry.text = entry.text.trim() ? `${entry.text.trim()}\n\n${why}` : why;
       entry.handoff = true;
       entry.working = null;
     } else if (ev.type === 'error') { entry.working = null; add('sys', ev.message, 'warn'); }
@@ -66,8 +70,8 @@ export function initChat({ onChanged }) {
     drawAnswer(entry);
   }
 
-  /** 지금 모델에게 메시지를 보내고, 답을 받는 대로 그린다. */
-  async function ask(text) {
+  /** 지금 모델에게 메시지나 카드를 보내고, 답을 받는 대로 그린다. payload 는 {text} 이거나 {card} 다. 카드는 종류와 키만 보낸다 (DP-18). */
+  async function ask(payload) {
     chat.busy = true;
     chat.stop = new AbortController();
     drawHead();
@@ -77,7 +81,7 @@ export function initChat({ onChanged }) {
     try {
       const res = await fetch('/api/chat', {
         method: 'POST', headers: { 'content-type': 'application/json' }, signal: chat.stop.signal,
-        body: JSON.stringify({ text, model: chat.inhouse ? 'inhouse' : 'claude' }),
+        body: JSON.stringify({ ...(payload.card ? { card: { src: payload.card.src, ref: payload.card.ref } } : { text: payload.text }), model: chat.inhouse ? 'inhouse' : 'claude' }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || '메시지를 보내지 못했어요.');
       const reader = res.body.getReader();
@@ -89,7 +93,7 @@ export function initChat({ onChanged }) {
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop();
-        for (const line of lines) if (line.trim()) onEvent(JSON.parse(line), entry, text);
+        for (const line of lines) if (line.trim()) onEvent(JSON.parse(line), entry, payload);
       }
     } catch (err) {
       add('sys', err.name === 'AbortError' ? '답을 받다가 멈췄어요.' : err.message, 'warn');
@@ -104,7 +108,16 @@ export function initChat({ onChanged }) {
   function send(text) {
     if (chat.busy) return;
     add('me', text);
-    ask(text);
+    ask({ text });
+  }
+
+  /** 카드를 대화창으로 보낸다 (FR-31). 카드는 놓는 즉시 보내고, 비서가 내용을 파악한 뒤에 다음 동작을 묻는다. */
+  function sendCard(card) {
+    if (chat.busy) { add('sys', '앞의 답이 끝난 뒤에 카드를 보내 주세요.', 'warn'); return; }
+    if (!SRC_LABEL[card.src]) return;
+    const entry = add('me', '', 'cardmsg');
+    entry.el.append(h('span', { class: `src ${card.src}`, text: SRC_LABEL[card.src] }), h('span', { text: String(card.label || card.ref) }));
+    ask({ card });
   }
 
   function setModel(inhouse) {
@@ -130,6 +143,7 @@ export function initChat({ onChanged }) {
     try {
       const res = await fetch('/api/chat', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: '{}' });
       if (!res.ok) throw new Error('새 대화를 시작하지 못했어요.');
+      // 사내 모델과 나눈 대화와 붙들어 둔 지시도 함께 버린다. 고른 모델은 그대로 둔다 (DP-21).
       for (const m of chat.log.slice()) remove(m);
       chat.pending = null;
       add('sys', '새 대화를 시작했어요.');
@@ -138,18 +152,66 @@ export function initChat({ onChanged }) {
     }
   }
 
-  switchBtn.addEventListener('click', () => setModel(!chat.inhouse));
-  newBtn.addEventListener('click', newChat);
+  // 모델은 머리 부분의 버튼 하나로 고른다. 지금 모델이 버튼에 항상 보인다 (FR-30).
+  const MODELS = [
+    { inhouse: false, name: 'Claude Code', desc: '외부 모델 · 할 일, 노트, 수집한 목록으로 답해요' },
+    { inhouse: true, name: '사내 모델', desc: 'IMS 본문, Confluence, 주간 보고를 맡아요' },
+  ];
+  function closeMenu() { modelMenu.hidden = true; modelBtn.setAttribute('aria-expanded', 'false'); }
+  function openMenu() {
+    modelMenu.textContent = '';
+    for (const m of MODELS) {
+      const on = m.inhouse === chat.inhouse;
+      modelMenu.appendChild(h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': on ? 'true' : 'false', class: m.inhouse ? 'inhouse' : '', on: { click: () => { closeMenu(); setModel(m.inhouse); } } }, [
+        h('span', { class: 'dot', 'aria-hidden': 'true' }),
+        h('span', { class: 'mtext' }, [h('span', { class: 'mname', text: m.name }), h('span', { class: 'mdesc', text: m.desc })]),
+        h('span', { class: 'check', 'aria-hidden': 'true', text: on ? '✓' : '' }),
+      ]));
+    }
+    modelMenu.hidden = false;
+    modelBtn.setAttribute('aria-expanded', 'true');
+  }
+  modelBtn.addEventListener('click', () => (modelMenu.hidden ? openMenu() : closeMenu()));
+  document.addEventListener('click', (e) => { if (!e.target.closest('.modelpick')) closeMenu(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMenu(); } });
+
+  // 슬래시 명령 (FR-33). deskmate 가 직접 처리하고 모델에게 보내지 않는다.
+  const RUN = { '/today': () => send('오늘은 뭐부터 할까?'), '/clear': newChat };
+  function drawSlash() {
+    const shown = suggest(input.value);
+    slashEl.textContent = '';
+    slashEl.hidden = shown.length === 0;
+    for (const c of shown) slashEl.appendChild(h('button', { type: 'button', role: 'option', on: { click: () => { input.value = ''; drawSlash(); RUN[c.name](); input.focus(); } } }, [h('span', { class: 'mono', text: c.name }), h('span', { class: 'mdesc', text: c.desc })]));
+  }
+  function runCommand(text) {
+    const { name, command } = pick(text);
+    if (command) RUN[command.name]();
+    else add('sys', `${name} 라는 명령은 없어요. 쓸 수 있는 명령: ${COMMANDS.map((c) => c.name).join(', ')}`, 'warn');
+  }
+  input.addEventListener('input', drawSlash);
   document.getElementById('chatform').addEventListener('submit', (e) => {
     e.preventDefault();
     if (chat.busy) { chat.stop.abort(); return; }
     const text = input.value.trim();
     if (!text) return;
     input.value = '';
+    drawSlash();
+    if (text.startsWith('/')) { runCommand(text); return; }
     send(text);
   });
-  for (const s of SUGGESTIONS) document.getElementById('sugg').appendChild(h('button', { type: 'button', text: s, on: { click: () => send(s) } }));
+  // 카드를 끌어다 놓는 자리. 끄는 동안에는 대화창 전체가 놓을 수 있는 자리로 보인다.
+  const isCard = (e) => [...e.dataTransfer.types].includes(CARD_TYPE);
+  chatEl.addEventListener('dragover', (e) => { if (isCard(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; chatEl.classList.add('drop'); } });
+  chatEl.addEventListener('dragleave', (e) => { if (!chatEl.contains(e.relatedTarget)) chatEl.classList.remove('drop'); });
+  chatEl.addEventListener('drop', (e) => {
+    if (!isCard(e)) return;
+    e.preventDefault();
+    chatEl.classList.remove('drop');
+    let card;
+    try { card = JSON.parse(e.dataTransfer.getData(CARD_TYPE)); } catch { return; }
+    if (card && typeof card === 'object') sendCard(card);
+  });
 
   drawHead();
-  add('sys', '할 일과 노트, 수집한 이슈 목록을 근거로 답해요.');
+  add('sys', '할 일과 노트, 수집한 이슈 목록을 근거로 답해요. 카드를 여기로 끌어다 놓으면 그 일을 파악해서 알려 줘요. / 를 입력하면 쓸 수 있는 명령이 보여요.');
 }

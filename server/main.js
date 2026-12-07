@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ChatError, ClaudeChat, needsInhouse } from './chat.js';
+import { ChatError, ClaudeChat, cardPrompt, needsInhouse } from './chat.js';
 import { ROOT, initData, resolveDataDir } from './datadir.js';
 import { DataSync } from './sync.js';
 import { Store, StoreError } from './store.js';
@@ -55,15 +55,36 @@ function serveStatic(res, urlPath) {
 }
 
 /**
- * 대화창의 메시지 하나를 처리한다 (DP-10, DP-11). 답은 한 줄에 사건 하나씩, 받는 대로 흘려보낸다.
- * 사내 모델로 가야 하는 메시지는 Claude 에게 보내지 않는다.
+ * 화면이 보낸 카드의 종류와 키로, 서버의 데이터에서 그 카드를 찾는다 (DP-18).
+ * 화면이 보낸 글은 쓰지 않는다. 무엇을 어느 모델에 보낼지를 서버가 카드의 출처로 정하기 위해서다.
  */
-async function chatTurn(req, res, body, { chat, sync }) {
-  const text = typeof body.text === 'string' ? body.text.trim() : '';
-  if (!text) throw new StoreError(400, '메시지가 비어 있어요.');
-  if (text.length > MAX_MESSAGE) throw new StoreError(400, '메시지가 너무 길어요.');
+function findCard(store, mode, card) {
+  const src = card && card.src;
+  const ref = card && typeof card.ref === 'string' ? card.ref : '';
+  if (!['ims', 'gh', 'own'].includes(src) || !ref) throw new StoreError(400, '카드를 알아볼 수 없어요.');
+  const state = store.state(mode);
+  const item = src === 'ims' ? state.ims.find((x) => x.key === ref)
+    : src === 'gh' ? state.github.find((x) => x.ref === ref)
+    : state.todos.find((x) => x.id === ref);
+  if (!item) throw new StoreError(404, '그 카드를 찾지 못했어요. 화면을 새로 고친 뒤에 다시 보내 주세요.');
+  return { src, ref, title: item.title };
+}
+
+/**
+ * 대화창의 메시지나 카드 하나를 처리한다 (DP-10, DP-11, DP-18). 답은 한 줄에 사건 하나씩, 받는 대로 흘려보낸다.
+ * 사내 모델로 가야 하는 메시지와 IMS 카드는 Claude 에게 보내지 않는다.
+ */
+async function chatTurn(req, res, body, { chat, sync, store, mode }) {
+  const card = body.card === undefined ? null : findCard(store, mode, body.card);
+  const text = card ? '' : typeof body.text === 'string' ? body.text.trim() : '';
+  if (!card) {
+    if (!text) throw new StoreError(400, '메시지가 비어 있어요.');
+    if (text.length > MAX_MESSAGE) throw new StoreError(400, '메시지가 너무 길어요.');
+    // 명령은 화면이 해석한다. Claude Code 가 자기 명령으로 해석하지 않도록 여기서도 막는다 (DP-21).
+    if (text.startsWith('/')) throw new StoreError(400, '/ 로 시작하는 명령은 모델에게 보내지 않아요.');
+  }
   const inhouse = body.model === 'inhouse';
-  const toClaude = !inhouse && !needsInhouse(text);
+  const toClaude = !inhouse && (card ? card.src !== 'ims' : !needsInhouse(text));
   if (toClaude && !chat) throw new StoreError(503, '대화창이 Claude Code 에 연결되어 있지 않아요.');
   if (toClaude && chat.busy) throw new StoreError(409, '앞의 메시지에 답하는 중이에요.');
 
@@ -71,14 +92,15 @@ async function chatTurn(req, res, body, { chat, sync }) {
   const emit = (ev) => { if (!res.writableEnded) res.write(`${JSON.stringify(ev)}\n`); };
   if (inhouse) {
     // 사내 모델을 부르는 방식(DQ1)이 정해지지 않아서 아직 연결하지 않았다.
+    // IMS 카드의 본문과 댓글을 읽는 일(DP-19)도 사내 모델과 IMS 연결(DQ4)이 정해진 뒤에 만든다.
     emit({ type: 'notice', text: '사내 모델은 아직 연결하지 않았어요. 연결하는 방식을 사내에서 확인한 뒤에 만들 예정이에요.' });
   } else if (!toClaude) {
-    emit({ type: 'handoff' });
+    emit(card ? { type: 'handoff', text: 'IMS 카드는 이슈의 본문과 댓글까지 읽어서 파악해요. 원자료를 읽는 일이라서 지금 모델로는 처리하지 않아요. 사내 모델로 바꾸면 이어서 처리할게요.' } : { type: 'handoff' });
   } else {
     // 화면을 닫거나 멈추기를 누르면 Claude Code 도 끝낸다.
     const stop = new AbortController();
     res.on('close', () => { if (!res.writableEnded) stop.abort(); });
-    const result = await chat.send(text, emit, stop.signal);
+    const result = await chat.send(card ? cardPrompt(card) : text, emit, stop.signal);
     if (result.changed && sync) sync.touch();
     emit({ type: 'done', changed: result.changed });
     return res.end();
@@ -129,7 +151,7 @@ export function createServer({ store, mode, sync = null, chat = null }) {
         return send(res, 200, await sync.syncNow());
       }
       if (parts[1] === 'chat' && parts.length === 2) {
-        if (req.method === 'POST') return await chatTurn(req, res, body, { chat, sync });
+        if (req.method === 'POST') return await chatTurn(req, res, body, { chat, sync, store, mode });
         // 새 대화를 시작한다. 다음 메시지부터 이전 세션을 이어 가지 않는다.
         if (req.method === 'DELETE') { if (chat) chat.reset(); return send(res, 200, { ok: true }); }
       }
