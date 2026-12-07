@@ -1,0 +1,9 @@
+{
+  "fetchedAt": "2026-12-07T08:52:00+09:00",
+  "items": [
+    { "ref": "example/build-tools#42", "kind": "PR", "title": "PLAT-101 캐시 키에 브랜치 이름 포함", "state": "리뷰 요청", "url": "https://github.com/example/build-tools/pull/42" },
+    { "ref": "example/night-log#17", "kind": "이슈", "title": "알림 중복 재현 절차 정리", "body": "QA-342 의 재현 절차를 정리한다.", "state": "나에게 배정", "url": "https://github.com/example/night-log/issues/17" },
+    { "ref": "example/test-map#8", "kind": "PR", "title": "관계 조회 화면 정렬 수정", "state": "리뷰 요청", "url": "https://github.com/example/test-map/pull/8" },
+    { "ref": "example/test-map#11", "kind": "이슈", "title": "UTF-8 이 아닌 파일 이름 처리", "state": "나에게 배정", "url": "https://github.com/example/test-map/issues/11" }
+  ]
+}

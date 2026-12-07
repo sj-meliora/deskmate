@@ -1,0 +1,10 @@
+{
+  "fetchedAt": "2026-12-07T02:10:00+09:00",
+  "items": [
+    { "key": "PLAT-118", "title": "회귀 테스트 결과 리포트 양식 개편", "status": "할 일", "due": "2026-12-04", "role": "추가 담당자", "url": "https://ims.example.com/browse/PLAT-118" },
+    { "key": "PLAT-101", "title": "배포 파이프라인 캐시 무효화 오류", "status": "진행 중", "due": "2026-12-07", "role": "담당자", "url": "https://ims.example.com/browse/PLAT-101" },
+    { "key": "QA-342", "title": "야간 빌드 실패 알림 중복 발송", "status": "검토 중", "due": "2026-12-11", "role": "담당자", "url": "https://ims.example.com/browse/QA-342" },
+    { "key": "PLAT-97", "title": "로그 수집 에이전트 버전 올리기", "status": "할 일", "due": null, "role": "추가 담당자", "url": "https://ims.example.com/browse/PLAT-97" },
+    { "key": "DOC-55", "title": "온보딩 문서 3분기 개정", "status": "완료", "due": "2026-12-01", "role": "담당자", "url": "https://ims.example.com/browse/DOC-55" }
+  ]
+}
