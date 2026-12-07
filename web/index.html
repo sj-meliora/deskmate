@@ -16,7 +16,25 @@
   <div class="save" id="save" hidden></div>
   <nav class="tabs" id="tabs" aria-label="화면"></nav>
   <div class="error" id="error" role="alert" hidden></div>
-  <main id="view"></main>
+  <div class="shell">
+    <main id="view"></main>
+    <aside class="chat" id="chat" aria-label="대화창">
+      <div class="chathead">
+        <h2>비서</h2>
+        <span class="model" id="model"></span>
+        <span class="chatacts">
+          <button type="button" class="switch" id="newchat">새 대화</button>
+          <button type="button" class="switch" id="switch"></button>
+        </span>
+      </div>
+      <div class="log" id="log" aria-live="polite"></div>
+      <div class="sugg" id="sugg"></div>
+      <form class="chatform" id="chatform">
+        <input id="chatinput" placeholder="질문하거나 지시해 보세요" aria-label="메시지" autocomplete="off">
+        <button class="btn" type="submit" id="chatsend">보내기</button>
+      </form>
+    </aside>
+  </div>
 </div>
 <script type="module" src="/web/app.js"></script>
 </body>
