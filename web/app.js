@@ -4,7 +4,7 @@
 import { buildCards, isDone, isLate, inFocus, focusEntries, openCards, dueOf } from '/shared/rules.js';
 import { renderMarkdown, firstLine } from '/shared/markdown.js';
 import { h } from '/web/dom.js';
-import { CARD_TYPE, initChat } from '/web/chat.js';
+import { initChat } from '/web/chat.js';
 import { cardKey } from '/web/keys.js';
 
 const view = document.getElementById('view');
@@ -52,6 +52,18 @@ function dueEl(card) {
   return h('span', { class: `due num${late ? ' late' : ''}`, text });
 }
 
+/**
+ * 카드의 오른쪽 끝에 보여주는 기한 (DP-20). 한 줄로만 적는다.
+ * 일주일 안쪽이면 며칠이 남았는지(지났는지)로, 그보다 멀면 날짜로 적는다. 정확한 날짜는 마우스를 올리면 보인다.
+ */
+function dueSide(card) {
+  const due = dueOf(card);
+  if (!due || done(card)) return null;
+  const days = Math.round((Date.parse(S.today) - Date.parse(due)) / 86400000);
+  const text = days > 0 ? `${days}일 지남` : days === 0 ? '오늘' : days === -1 ? '내일' : days >= -7 ? `${-days}일 남음` : due.slice(5);
+  return h('span', { class: `dueside num${days > 0 ? ' late' : ''}`, title: `기한 ${due}`, text });
+}
+
 function line(card, opts = {}) {
   const i = card.item;
   const isDoneCard = done(card);
@@ -61,7 +73,7 @@ function line(card, opts = {}) {
     lead = h('span', { class: 'src ims', text: 'IMS' });
     main = [
       h('span', { class: 'title' }, [h('a', { href: i.url, target: '_blank', rel: 'noopener', class: 'mono', text: i.key }), ` ${i.title}`]),
-      h('span', { class: 'sub' }, [h('span', { text: i.status }), i.role ? h('span', { text: i.role }) : null, dueEl(card)]),
+      h('span', { class: 'sub' }, [h('span', { text: i.status }), i.role ? h('span', { text: i.role }) : null, opts.side ? null : dueEl(card)]),
     ];
   } else if (card.src === 'gh') {
     lead = h('span', { class: 'src gh', text: 'GitHub' });
@@ -71,7 +83,7 @@ function line(card, opts = {}) {
     ];
   } else {
     lead = h('button', { type: 'button', class: 'chk', 'aria-label': isDoneCard ? '완료 취소' : '완료로 표시', text: isDoneCard ? '✓' : '', on: { click: () => act('PATCH', `/api/todos/${i.id}`, { done: !i.done }) } });
-    main = [h('span', { class: 'title', text: i.title }), h('span', { class: 'sub' }, [h('span', { text: '직접 적은 일' }), dueEl(card)])];
+    main = [h('span', { class: 'title', text: i.title }), h('span', { class: 'sub' }, [h('span', { text: '직접 적은 일' }), opts.side ? null : dueEl(card)])];
   }
   if (opts.why) main.push(h('span', { class: 'why', text: opts.why }));
   const acts = [];
@@ -82,7 +94,7 @@ function line(card, opts = {}) {
     acts.push(h('button', { type: 'button', class: 'act', text: on ? '집중에서 내리기' : '오늘 집중으로', on: { click: () => act('PUT', `/api/focus/${encodeURIComponent(card.id)}`, { pinned: next }) } }));
   }
   if (card.src === 'own' && opts.del) acts.push(h('button', { type: 'button', class: 'act', text: '삭제', on: { click: () => act('DELETE', `/api/todos/${i.id}`, {}) } }));
-  return h('div', { class: `row${isDoneCard ? ' done' : ''}` }, [opts.rank ? h('span', { class: 'rank num', text: opts.rank }) : null, lead, h('span', { class: 'main' }, main), ...acts]);
+  return h('div', { class: `row${isDoneCard ? ' done' : ''}` }, [opts.rank ? h('span', { class: 'rank num', text: opts.rank }) : null, lead, h('span', { class: 'main' }, main), opts.side ? h('span', { class: 'side' }, [dueSide(card), acts.length ? h('span', { class: 'acts' }, acts) : null]) : null, ...(opts.side ? [] : acts)]);
 }
 
 function adder(placeholder, onAdd, withDue) {
@@ -99,13 +111,38 @@ function cardRef(c) {
   return { src: 'own', ref: i.id, label: i.title };
 }
 
+const KEY_HINT = '↑ ↓ 이동 · Enter 비서에게 보내기 · Esc 선택 풀기';
+// 카드를 끄는 동안에는 화면을 다시 그리지 않는다. 답이 와서 화면이 바뀌어도, 끌기가 끝난 뒤에 그린다.
+let dragging = false;
+let grab = null;
+let ghost = null;
+let justDragged = false;
+let renderPending = false;
+
+/**
+ * 카드의 선택을 바꾼다 (FR-32, DP-20). 화면을 다시 그리지 않고 표시만 옮긴다.
+ * 다시 그리면 마우스 아래의 요소가 바뀌어서 강조가 깜빡이고, 끌기 직전에 누른 카드가 사라진다.
+ */
+function select(id) {
+  ui.selected = id;
+  let hintEl = null;
+  for (const el of view.querySelectorAll('[data-card]')) {
+    const on = el.dataset.card === id;
+    el.classList.toggle('selected', on);
+    el.setAttribute('aria-selected', on ? 'true' : 'false');
+    if (on) hintEl = el.closest('.sec').querySelector('[data-hint]');
+  }
+  // 쓸 수 있는 키는 구역 제목의 오른쪽에 적는다. 카드 안에 적으면 카드의 높이가 바뀌어서 아래 카드들이 밀린다.
+  for (const el of view.querySelectorAll('[data-hint]')) el.textContent = el === hintEl ? KEY_HINT : el.dataset.hint;
+}
+
 // 지금 화면에 그려진, 선택할 수 있는 카드들. 키보드로 고를 때 쓴다 (DP-23).
 const shown = new Map();
 
 function card(c, opts = {}) {
   const keep = (k) => (ui.showDone || !done(k)) && !(opts.hideFocus && focused(k));
   const kids = c.kids.filter(keep);
-  const el = h('div', { class: `card${opts.toChat && ui.selected === c.id ? ' selected' : ''}` }, [line(c, opts)]);
+  const el = h('div', { class: `card${opts.toChat && ui.selected === c.id ? ' selected' : ''}` }, [line(c, { ...opts, side: Boolean(opts.toChat) })]);
   if (opts.toChat) {
     el.dataset.card = c.id;
     shown.set(c.id, c);
@@ -113,17 +150,16 @@ function card(c, opts = {}) {
     el.setAttribute('aria-selected', ui.selected === c.id ? 'true' : 'false');
     el.addEventListener('click', (e) => {
       if (e.target.closest('a,button,input,textarea,form')) return;
-      ui.selected = ui.selected === c.id ? null : c.id;
-      render();
+      select(ui.selected === c.id ? null : c.id);
     });
-    // 카드를 끌어다 대화창에 놓으면 비서에게 보낸다 (FR-31).
-    el.setAttribute('draggable', 'true');
-    el.addEventListener('dragstart', (e) => {
-      e.dataTransfer.setData(CARD_TYPE, JSON.stringify(cardRef(c)));
-      e.dataTransfer.effectAllowed = 'copy';
-      document.body.classList.add('dragging-card');
+    // 카드를 끌어다 대화창에 놓으면 비서에게 보낸다 (FR-31, DP-18). 끌기는 브라우저의 끌어다 놓기 대신 포인터 사건으로 직접 처리한다. 브라우저의 끌어다 놓기는
+    // 기기에 따라 놓는 사건이 오지 않는 경우가 있었다(안드로이드 크롬에 마우스를 연결했을 때).
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.pointerType === 'touch' || e.target.closest('a,button,input,textarea,form,select')) return;
+      grab = { card: c, x: e.clientX, y: e.clientY, id: e.pointerId };
     });
-    el.addEventListener('dragend', () => document.body.classList.remove('dragging-card'));
+    // 끌고 난 직후에 오는 클릭으로 선택이 바뀌지 않게 한다.
+    el.addEventListener('click', (e) => { if (justDragged) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   }
   const canAdd = opts.addChild && c.src !== 'own';
   if (kids.length || canAdd) {
@@ -143,13 +179,11 @@ function card(c, opts = {}) {
       el.appendChild(box);
     }
   }
-  // 선택한 카드에만, 키보드로 할 수 있는 일을 작게 알려 준다 (FR-34).
-  if (opts.toChat && ui.selected === c.id) el.appendChild(h('span', { class: 'keyhint', text: 'Enter 로 비서에게 보내기 · ↑ ↓ 로 이동 · Esc 로 선택 풀기' }));
   return el;
 }
 
 function sec(title, hint, body) {
-  return h('section', { class: 'sec' }, [h('div', { class: 'sechead' }, [h('h2', { text: title }), hint ? h('span', { text: hint }) : null]), ...body]);
+  return h('section', { class: 'sec' }, [h('div', { class: 'sechead' }, [h('h2', { text: title }), hint ? h('span', { 'data-hint': hint, text: hint }) : null]), ...body]);
 }
 
 // ── 노트 ───────────────────────────────────────────────
@@ -284,6 +318,7 @@ function route() {
 }
 
 function render() {
+  if (dragging) { renderPending = true; return; }
   const cur = route();
   const tabs = document.getElementById('tabs');
   tabs.textContent = '';
@@ -299,6 +334,7 @@ function render() {
   view.textContent = '';
   shown.clear();
   VIEWS[cur].draw();
+  select(shown.has(ui.selected) ? ui.selected : null);
 }
 
 // 저장한 내용이 원격에 올라갔는지 보여준다 (DP-7). 샘플로 동작할 때는 올릴 것이 없어서 숨긴다.
@@ -335,11 +371,52 @@ document.addEventListener('keydown', (e) => {
   if (!todo) return;
   e.preventDefault();
   if (todo.send) { chatApi.sendCard(cardRef(shown.get(todo.send))); return; }
-  ui.selected = todo.select;
-  render();
+  select(todo.select);
   const el = view.querySelector('.card.selected');
   if (el) el.scrollIntoView({ block: 'nearest' });
 });
+
+// 카드를 끌어서 대화창에 놓는다 (FR-31). 누른 채 조금 움직이면 끌기가 시작되고, 대화창 위에서 놓으면 그 카드를 보낸다.
+function overChat(e) {
+  const r = document.getElementById('chat').getBoundingClientRect();
+  return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+}
+function endDrag() {
+  grab = null;
+  if (!dragging) return;
+  dragging = false;
+  if (ghost) { ghost.remove(); ghost = null; }
+  document.body.classList.remove('dragging-card');
+  document.getElementById('chat').classList.remove('drop');
+  if (renderPending) { renderPending = false; render(); }
+}
+document.addEventListener('pointermove', (e) => {
+  if (!grab || e.pointerId !== grab.id) return;
+  if (!dragging) {
+    if (Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 6) return;
+    dragging = true;
+    const ref = cardRef(grab.card);
+    ghost = h('div', { class: 'dragghost', text: ref.label });
+    document.body.appendChild(ghost);
+    document.body.classList.add('dragging-card');
+    const sel = window.getSelection(); if (sel) sel.removeAllRanges();
+  }
+  ghost.style.transform = `translate(${e.clientX + 12}px,${e.clientY + 12}px)`;
+  document.getElementById('chat').classList.toggle('drop', overChat(e));
+});
+document.addEventListener('pointerup', (e) => {
+  if (!grab || e.pointerId !== grab.id) return;
+  const send = dragging && overChat(e) ? cardRef(grab.card) : null;
+  if (dragging) { justDragged = true; setTimeout(() => { justDragged = false; }, 50); }
+  endDrag();
+  if (send) chatApi.sendCard(send);
+});
+document.addEventListener('pointercancel', endDrag);
+window.addEventListener('blur', endDrag);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dragging) endDrag(); });
+// 끄는 동안에는 글자가 선택되거나 링크·그림이 따로 끌려가지 않게 한다.
+document.addEventListener('selectstart', (e) => { if (grab) e.preventDefault(); });
+document.addEventListener('dragstart', (e) => { if (grab) e.preventDefault(); });
 
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 
