@@ -5,6 +5,7 @@ import { buildCards, isDone, isLate, inFocus, focusEntries, openCards, dueOf } f
 import { renderMarkdown, firstLine } from '/shared/markdown.js';
 import { h } from '/web/dom.js';
 import { CARD_TYPE, initChat } from '/web/chat.js';
+import { cardKey } from '/web/keys.js';
 
 const view = document.getElementById('view');
 let S = null; // 서버에서 받은 상태
@@ -98,11 +99,16 @@ function cardRef(c) {
   return { src: 'own', ref: i.id, label: i.title };
 }
 
+// 지금 화면에 그려진, 선택할 수 있는 카드들. 키보드로 고를 때 쓴다 (DP-23).
+const shown = new Map();
+
 function card(c, opts = {}) {
   const keep = (k) => (ui.showDone || !done(k)) && !(opts.hideFocus && focused(k));
   const kids = c.kids.filter(keep);
   const el = h('div', { class: `card${opts.toChat && ui.selected === c.id ? ' selected' : ''}` }, [line(c, opts)]);
   if (opts.toChat) {
+    el.dataset.card = c.id;
+    shown.set(c.id, c);
     // 누른 카드만 강조한다 (FR-32, DP-20). 카드 안의 링크·버튼·입력을 누를 때는 선택을 바꾸지 않는다.
     el.setAttribute('aria-selected', ui.selected === c.id ? 'true' : 'false');
     el.addEventListener('click', (e) => {
@@ -137,6 +143,8 @@ function card(c, opts = {}) {
       el.appendChild(box);
     }
   }
+  // 선택한 카드에만, 키보드로 할 수 있는 일을 작게 알려 준다 (FR-34).
+  if (opts.toChat && ui.selected === c.id) el.appendChild(h('span', { class: 'keyhint', text: 'Enter 로 비서에게 보내기 · ↑ ↓ 로 이동 · Esc 로 선택 풀기' }));
   return el;
 }
 
@@ -289,6 +297,7 @@ function render() {
   banner.textContent = '샘플 데이터로 동작하고 있어요. 여기서 바꾼 내용은 저장소에 남지 않아요.';
   drawSave();
   view.textContent = '';
+  shown.clear();
   VIEWS[cur].draw();
 }
 
@@ -318,10 +327,24 @@ function drawSave() {
   }
 }
 
+// 키보드로 카드를 고르고 보낸다 (FR-34, DP-23). 글을 입력하는 중이거나 버튼·링크에 초점이 있을 때는 끼어들지 않는다.
+document.addEventListener('keydown', (e) => {
+  if (!S || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest && e.target.closest('input,textarea,select,button,a,[contenteditable]')) return;
+  const todo = cardKey([...view.querySelectorAll('[data-card]')].map((el) => el.dataset.card), ui.selected, e.key);
+  if (!todo) return;
+  e.preventDefault();
+  if (todo.send) { chatApi.sendCard(cardRef(shown.get(todo.send))); return; }
+  ui.selected = todo.select;
+  render();
+  const el = view.querySelector('.card.selected');
+  if (el) el.scrollIntoView({ block: 'nearest' });
+});
+
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 
 // 대화 중에 Claude 가 노트나 할 일을 고쳤으면 화면을 다시 그린다. 노트를 고치고 있을 때는 입력을 지우지 않도록 그대로 둔다.
-initChat({ onChanged: async () => {
+const chatApi = initChat({ onChanged: async () => {
   try { S = await api('GET', '/api/state'); if (!ui.noteEdit) render(); } catch (err) { showError(err.message); }
 } });
 

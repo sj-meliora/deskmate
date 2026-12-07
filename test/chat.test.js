@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ClaudeChat, cardPrompt, claudeArgs, needsInhouse } from '../server/chat.js';
 import { COMMANDS, pick, suggest } from '../web/commands.js';
+import { cardKey } from '../web/keys.js';
 import { createServer } from '../server/main.js';
 import { Store } from '../server/store.js';
 import { ROOT } from '../server/datadir.js';
@@ -232,4 +233,22 @@ test('슬래시 명령은 적은 글로 시작하는 것을 보여주고, 하나
   const two = [{ name: '/today' }, { name: '/todo' }];
   assert.equal(pick('/tod', two).command, null);
   assert.equal(pick('/todo', two).command.name, '/todo');
+});
+
+test('키보드로 카드를 고르고, 선택한 카드를 Enter 로 보낸다', () => {
+  const ids = ['a', 'b', 'c'];
+  assert.deepEqual(cardKey(ids, null, 'ArrowDown'), { select: 'a' }, '선택이 없으면 첫 카드부터');
+  assert.deepEqual(cardKey(ids, null, 'k'), { select: 'c' }, '위로 가는 키면 마지막 카드부터');
+  assert.deepEqual(cardKey(ids, 'a', 'j'), { select: 'b' });
+  assert.deepEqual(cardKey(ids, 'b', 'ArrowUp'), { select: 'a' });
+  assert.deepEqual(cardKey(ids, 'c', 'ArrowDown'), { select: 'c' }, '끝에서는 멈춘다');
+  assert.deepEqual(cardKey(ids, 'a', 'k'), { select: 'a' });
+  assert.deepEqual(cardKey(ids, 'b', 'Enter'), { send: 'b' });
+  assert.deepEqual(cardKey(ids, 'b', 'Escape'), { select: null });
+  assert.equal(cardKey(ids, null, 'Enter'), null, '선택한 카드가 없으면 보내지 않는다');
+  assert.equal(cardKey(ids, null, 'Escape'), null);
+  assert.equal(cardKey(ids, 'b', 'x'), null);
+  assert.deepEqual(cardKey(ids, 'gone', 'j'), { select: 'a' }, '선택한 카드가 화면에서 사라졌으면 처음부터');
+  assert.equal(cardKey(ids, 'gone', 'Enter'), null);
+  assert.equal(cardKey([], null, 'j'), null);
 });
