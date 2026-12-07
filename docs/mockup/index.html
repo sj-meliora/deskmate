@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>deskmate 화면 시안</title>
+<style>
+/* Layout: 왼쪽에 화면(오늘·할 일·프로젝트·노트·주간 보고), 오른쪽에 대화창을 둔다. 좁은 화면에서는 대화창이 아래로 내려간다. 외부 자원은 쓰지 않는다(C-2). */
+:root{
+  color-scheme:light;
+  --bg:#f8f9fb; --surface:#ffffff; --sunk:#eef1f5; --ink:#17212d; --muted:#5a6878; --line:#dfe4ea;
+  --accent:#2757c9; --on-accent:#ffffff; --attn:#b8501b; --done:#1b7f55; --inhouse:#6b3fa0;
+  --sans:system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.6}
+h1,h2,h3,p,ul,ol{margin:0} ul,ol{padding:0;list-style:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+a{color:var(--accent)}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:var(--mono);font-size:12.5px}
+
+.wrap{max-width:1280px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:18px}
+.banner{background:var(--sunk);border-radius:8px;padding:9px 14px;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:space-between;align-items:center}
+.banner label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 20px}
+.top h1{font-size:21px;font-weight:700;letter-spacing:-.01em}
+.top .meta{color:var(--muted);font-size:13px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.tabs a{padding:8px 14px;text-decoration:none;color:var(--muted);font-weight:600;font-size:14px;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs a:hover{color:var(--ink)}
+.tabs a[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent)}
+
+.shell{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:22px;align-items:start}
+@media (max-width:980px){.shell{grid-template-columns:minmax(0,1fr)}}
+#view{display:flex;flex-direction:column;gap:26px;min-width:0}
+.sec{display:flex;flex-direction:column;gap:10px;min-width:0}
+.sechead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sechead h2{font-size:15px;font-weight:650}
+.sechead span,.hint{font-size:12.5px;color:var(--muted)}
+.two{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:26px}
+@media (max-width:720px){.two{grid-template-columns:minmax(0,1fr)}}
+
+.fr{display:none;font-family:var(--mono);font-size:10.5px;font-weight:600;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);padding:0 6px;border-radius:8px;margin-left:6px;vertical-align:middle;white-space:nowrap}
+body.showfr .fr{display:inline-block}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card.first{background:#edf3fd;border-color:#bfd0f3}
+.row{display:flex;gap:10px;align-items:flex-start;min-width:0}
+.row .main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.title{font-weight:600;overflow-wrap:anywhere}
+.done .title{text-decoration:line-through;color:var(--muted);font-weight:400}
+.sub{font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center}
+.src{flex:none;font-size:11px;font-weight:700;letter-spacing:.03em;padding:2px 7px;border-radius:6px;margin-top:2px;background:var(--sunk);color:var(--muted)}
+.src.ims{background:#e6ecfb;color:#2046a8}.src.gh{background:#e8f3ec;color:#1b6a47}.src.own{background:#f6ecdf;color:#8a4a12}
+.due.late{color:var(--attn);font-weight:600}
+.kids{border-top:1px dashed var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px;margin-left:6px}
+.kids .row{font-size:14px}
+.act{flex:none;font-size:12.5px;font-weight:600;color:var(--accent);padding:2px 4px;white-space:nowrap}
+.act:hover{text-decoration:underline}
+.chk{flex:none;width:18px;height:18px;margin-top:3px;border-radius:5px;box-shadow:inset 0 0 0 2px var(--line);display:grid;place-items:center;font-size:12px;color:#fff}
+.done .chk{background:var(--done);box-shadow:none}
+.rank{flex:none;min-width:14px;font-size:17px;font-weight:700;line-height:1.45;color:var(--muted);text-align:right}
+.card.first .rank{color:var(--accent)}
+.more{align-self:flex-start;font-size:12.5px;font-weight:600;color:var(--muted);padding:1px 8px 1px 6px;border-radius:6px;display:flex;gap:5px;align-items:center}
+.more:hover{background:var(--sunk);color:var(--ink)}
+.more .caret{display:inline-block;transition:transform .12s ease;font-size:10px}
+.more[aria-expanded="true"] .caret{transform:rotate(90deg)}
+@media (prefers-reduced-motion:reduce){.more .caret{transition:none}}
+.why{font-size:13px;color:var(--muted)}
+.add{display:flex;gap:8px}
+.add input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.btn{padding:7px 14px;border-radius:8px;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:14px;white-space:nowrap}
+.btn.ghost{background:var(--surface);color:var(--accent);box-shadow:inset 0 0 0 1px var(--line)}
+.btn[disabled]{background:var(--sunk);color:var(--muted);cursor:not-allowed}
+.filters{display:flex;flex-wrap:wrap;gap:6px}
+.pill{padding:3px 12px;border-radius:14px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);font-size:13px;font-weight:600;color:var(--muted)}
+.pill[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);box-shadow:none}
+.tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:520px}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;font-weight:600;letter-spacing:.04em;color:var(--muted);background:var(--sunk)}
+tr:last-child td{border-bottom:0}
+.tag{font-size:11.5px;font-weight:600;padding:1px 8px;border-radius:10px;background:var(--sunk);color:var(--muted);white-space:nowrap}
+.tag.work{background:#eceff3;color:#3d4a5a}.tag.essay{background:#ece6f6;color:#5b3a94}.tag.warn{background:#fbeade;color:var(--attn)}.tag.ok{background:#e3f3eb;color:var(--done)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px}
+.big{font-size:20px;font-weight:700}
+.note-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button.card{width:100%;transition:border-color .12s ease}
+button.card:hover{border-color:var(--accent)}
+.excerpt{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.back{color:var(--accent);font-weight:600;font-size:14px;align-self:flex-start}
+.notehead{display:flex;flex-direction:column;gap:6px}
+.notehead h2{font-size:22px;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}
+.pubbar{border:1px solid #d9cdee;background:#f6f2fb;border-radius:10px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
+.pubbar .state{font-size:13.5px;color:#4a2c78}
+.md{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px 22px;display:flex;flex-direction:column;gap:10px;max-width:74ch}
+.md h3{font-size:16px;font-weight:650;margin-top:6px}
+.md ul,.md ol{display:flex;flex-direction:column;gap:3px;padding-left:22px}
+.md ul{list-style:disc}.md ol{list-style:decimal}
+.md code{font-family:var(--mono);font-size:13px;background:var(--sunk);padding:1px 5px;border-radius:4px}
+.editor{width:100%;min-height:320px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-family:var(--mono);font-size:13.5px;line-height:1.7;resize:vertical;max-width:74ch}
+@media (prefers-reduced-motion:reduce){button.card{transition:none}}
+.draft{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.draft h3{font-size:14px;font-weight:650}
+.draft li{padding-left:14px;position:relative}
+.draft li::before{content:"";position:absolute;left:2px;top:.7em;width:5px;height:5px;border-radius:50%;background:var(--muted)}
+.notice{border-radius:8px;padding:10px 14px;font-size:13.5px;background:#f1ebf8;color:#4a2c78}
+
+/* 대화창 */
+.chat{position:sticky;top:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;height:min(680px,calc(100vh - 24px));min-height:420px}
+@media (max-width:980px){.chat{position:static;height:560px}}
+.chathead{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.chathead h2{font-size:14px;font-weight:650}
+.model{font-size:12px;font-weight:700;padding:3px 10px;border-radius:12px;background:#e6ecfb;color:#2046a8}
+.chat.inhouse .model{background:#ece6f6;color:var(--inhouse)}
+.chat.inhouse{border-color:var(--inhouse)}
+.log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:92%;padding:8px 12px;border-radius:12px;font-size:14px;overflow-wrap:anywhere;white-space:pre-line}
+.msg.me{align-self:flex-end;background:var(--accent);color:var(--on-accent);border-bottom-right-radius:4px}
+.msg.ai{align-self:flex-start;background:var(--sunk);border-bottom-left-radius:4px}
+.msg.sys{align-self:center;background:none;color:var(--muted);font-size:12.5px;text-align:center;padding:0}
+.msg .btn{margin-top:8px;display:inline-block;font-size:13px;padding:5px 12px}
+.msg .btn+.btn{margin-left:6px}
+.confirm{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:8px;font-size:13px;display:grid;grid-template-columns:auto 1fr;gap:2px 10px}
+.confirm b{color:var(--muted);font-weight:600}
+.sugg{padding:0 14px 8px;display:flex;flex-wrap:wrap;gap:6px}
+.sugg button{font-size:12.5px;padding:3px 10px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line);color:var(--muted)}
+.sugg button:hover{color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.chatform{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
+.chatform input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.switch{font-size:12.5px;font-weight:600;color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="banner">
+    <span>요구사항을 바탕으로 만든 화면 시안이에요. 표시된 일·이슈·노트는 모두 지어낸 예시이고, 대화창의 답도 미리 적어 둔 것이에요.</span>
+    <label><input type="checkbox" id="frtoggle"> 요구사항 번호 보기</label>
+  </div>
+  <header class="top">
+    <h1>deskmate</h1>
+    <span class="meta" id="meta"></span>
+  </header>
+  <nav class="tabs" id="tabs" aria-label="화면"></nav>
+  <div class="shell">
+    <main id="view"></main>
+    <aside class="chat" id="chat" aria-label="대화창">
+      <div class="chathead">
+        <h2>비서<span class="fr">FR-22</span></h2>
+        <span><span class="model" id="model"></span><span class="fr">FR-30</span></span>
+        <button type="button" class="switch" id="switch"></button>
+      </div>
+      <div class="log" id="log" aria-live="polite"></div>
+      <div class="sugg" id="sugg"></div>
+      <form class="chatform" id="chatform">
+        <input id="chatinput" placeholder="질문하거나 지시해 보세요" aria-label="메시지" autocomplete="off">
+        <button class="btn" type="submit">보내기</button>
+      </form>
+    </aside>
+  </div>
+</div>
+
+<script>
+/* 예시 데이터. IMS 에서는 키·제목·상태·링크·완료 기한만 수집한다고 가정한다(C-4, FR-29). */
+var TODAY="2026-12-07";
+var IMS_BASE="https://ims.example.com/browse/";
+var DATA={
+  sync:{ims:"2026-12-07T02:10:00",github:"2026-12-07T08:52:00"},
+  ims:[
+    {key:"PLAT-118",title:"회귀 테스트 결과 리포트 양식 개편",status:"할 일",due:"2026-12-04",role:"추가 담당자"},
+    {key:"PLAT-101",title:"배포 파이프라인 캐시 무효화 오류",status:"진행 중",due:"2026-12-07",role:"담당자"},
+    {key:"QA-342",title:"야간 빌드 실패 알림 중복 발송",status:"검토 중",due:"2026-12-11",role:"담당자"},
+    {key:"PLAT-97",title:"로그 수집 에이전트 버전 올리기",status:"할 일",due:null,role:"추가 담당자"},
+    {key:"DOC-55",title:"온보딩 문서 3분기 개정",status:"완료",due:"2026-12-01",role:"담당자"}
+  ],
+  gh:[
+    {ref:"example/build-tools#42",kind:"PR",title:"PLAT-101 캐시 키에 브랜치 이름 포함",state:"리뷰 요청"},
+    {ref:"example/night-log#17",kind:"이슈",title:"QA-342 알림 중복 재현 절차 정리",state:"나에게 배정"},
+    {ref:"example/test-map#8",kind:"PR",title:"관계 조회 화면 정렬 수정",state:"리뷰 요청"},
+    {ref:"sj-meliora/deskmate#12",kind:"이슈",title:"할 일 카드 엮기 규칙 정리",state:"나에게 배정"}
+  ],
+  own:[
+    {id:1,title:"PLAT-101 재현 로그 첨부",due:"2026-12-07",done:false},
+    {id:2,title:"example/test-map#8 리뷰 의견 정리",due:null,done:false},
+    {id:3,title:"주간 보고 초안 확인",due:"2026-12-07",done:false},
+    {id:4,title:"회의실 예약",due:null,done:false},
+    {id:5,title:"PLAT-118 기존 양식 모으기",due:"2026-12-03",done:true}
+  ],
+  focusPinned:{"example/test-map#8":true},
+  priority:[
+    {id:"PLAT-118",why:"완료 기한이 3일 지났고 상태가 아직 '할 일'이에요."},
+    {id:"PLAT-101",why:"오늘이 완료 기한이고, 연결된 PR 이 리뷰를 기다리고 있어요."},
+    {id:"own-3",why:"오늘까지 확인하기로 적어 둔 일이에요."},
+    {id:"example/test-map#8",why:"직접 '오늘 집중'으로 올린 일이에요."}
+  ],
+  history:[
+    {key:"PLAT-101",at:"12-03",what:"상태가 '할 일'에서 '진행 중'으로 바뀜"},
+    {key:"PLAT-101",at:"12-05",what:"example/build-tools#42 가 연결되고 리뷰 요청됨"},
+    {key:"DOC-55",at:"12-01",what:"상태가 '완료'로 바뀜"}
+  ],
+  notes:[
+    {id:1,type:"work",title:"PLAT-101 원인 추적 메모",tags:["배포","캐시"],pinned:true,updated:"12-06",
+     body:"## 지금까지 확인한 것\n\n- 캐시 키에 **브랜치 이름**이 빠져 있어서 다른 브랜치의 결과물을 가져온다.\n- `main` 에서만 재현되지 않는 이유는 키가 우연히 같기 때문이다.\n\n## 다음에 볼 것\n\n1. 키를 만드는 스크립트의 입력값\n2. 무효화 시점이 배포 전인지 후인지\n\n재현 로그는 오늘 안에 이슈에 첨부한다."},
+    {id:2,type:"essay",title:"테스트 공백은 왜 늦게 보이는가",tags:["검증"],status:"diff",replies:2,updated:"12-05",
+     body:"기능과 테스트의 관계는 대개 사람의 기억 속에만 있다. 그래서 공백은 **장애가 난 뒤에야** 보인다.\n\n## 관계를 적어 두면 달라지는 것\n\n- 새 기능이 들어올 때 빈칸이 먼저 보인다.\n- 테스트를 지울 때 무엇이 함께 사라지는지 안다.\n\n## 아직 답하지 못한 것\n\n관계를 적는 비용을 누가, 언제 치르는가."},
+    {id:3,type:"essay",title:"업무 비서를 직접 만드는 이유",tags:["도구"],status:"draft",replies:0,updated:"12-04",
+     body:"기존의 할 일 앱과 노트 앱은 각자 잘 만들어져 있다. 문제는 **서로 엮이지 않는다**는 점이다.\n\n- 이슈는 이슈 도구에 있고\n- 생각은 노트에 있고\n- 오늘 할 일은 머릿속에 있다\n\n이 셋을 한 화면에 놓는 것이 목표다."},
+    {id:4,type:"work",title:"12월 1주 회의 메모",tags:["회의"],updated:"12-02",
+     body:"## 정한 것\n\n- 리포트 양식 개편은 이번 달 안에 초안을 낸다.\n- 야간 빌드 알림은 중복 원인을 먼저 찾는다.\n\n## 내가 맡은 것\n\n1. 기존 양식 모으기\n2. 알림 중복 재현 절차 정리"},
+    {id:5,type:"essay",title:"요구사항을 먼저 쓰는 습관",tags:["방법"],status:"pub",replies:0,updated:"11-28",
+     body:"만들기 전에 글로 적으면 느려 보인다. 하지만 **되돌리는 비용**까지 세면 그렇지 않다.\n\n## 적어 두는 것\n\n1. 무엇을 만드는가\n2. 무엇을 만들지 않는가\n3. 아직 모르는 것"}
+  ],
+  projects:[
+    {repo:"example/build-tools",desc:"빌드와 배포 자동화 도구 모음",issues:7,prs:2,pushed:"오늘"},
+    {repo:"example/test-map",desc:"기능과 테스트의 관계를 조회하는 도구",issues:4,prs:1,pushed:"2일 전"},
+    {repo:"example/night-log",desc:"야간 회귀 결과를 기록하는 로그북",issues:1,prs:0,pushed:"5일 전"},
+    {repo:"sj-meliora/deskmate",desc:"출근해서 여는 한 화면",issues:3,prs:1,pushed:"오늘"},
+    {repo:"sj-meliora/thinking-aloud",desc:"발행한 고찰과 대화",issues:0,prs:0,pushed:"9일 전"}
+  ],
+  report:{page:"팀 공간 › 주간 보고 › 2026년 12월 1주",
+    done:["DOC-55 온보딩 문서 3분기 개정 (완료)","PLAT-118 기존 양식 모으기"],
+    doing:["PLAT-101 배포 파이프라인 캐시 무효화 오류 (진행 중, 수정 PR 리뷰 요청)","QA-342 야간 빌드 실패 알림 중복 발송 (검토 중)"],
+    next:["PLAT-118 회귀 테스트 결과 리포트 양식 개편 (기한 지남)","PLAT-97 로그 수집 에이전트 버전 올리기"]}
+};
+
+(function(){
+  var view=document.getElementById('view');
+  var KEY=/\b[A-Z][A-Z0-9]+-\d+\b/, REF=/[\w.-]+\/[\w.-]+#\d+/;
+  var srcFilter='all', showDone=false, nextId=100, openCards={}, noteOpen=null, noteEdit=false, noteType='all', noteTag=null, noteQuery='';
+
+  function h(tag,attrs,kids){
+    var el=document.createElement(tag);
+    if(attrs) for(var k in attrs){ var v=attrs[k]; if(v==null||v===false) continue;
+      if(k==='text') el.textContent=String(v);
+      else if(k==='on') for(var e in v) el.addEventListener(e,v[e]);
+      else el.setAttribute(k,v===true?'':String(v)); }
+    (kids||[]).forEach(function(c){ if(c) el.appendChild(typeof c==='string'?document.createTextNode(c):c); });
+    return el;
+  }
+  function fr(ids){ return h('span',{class:'fr',text:ids}); }
+  function late(d){ return d&&d<TODAY; }
+  function dueEl(d,done){ if(!d) return null; var t=d===TODAY?'오늘까지':(late(d)&&!done?'기한 지남 · ':'')+d.slice(5); return h('span',{class:'due num'+(late(d)&&!done?' late':''),text:d===TODAY?t:(late(d)&&!done?t:'기한 '+t)}); }
+  function time(iso){ return iso.slice(5,10)+' '+iso.slice(11,16); }
+
+  /* 같은 건을 한 카드로 엮는다 (FR-7). */
+  function cards(){
+    var list=[], byKey={}, byRef={};
+    DATA.ims.forEach(function(i){ var c={id:i.key,src:'ims',item:i,kids:[]}; byKey[i.key]=c; list.push(c); });
+    DATA.gh.forEach(function(g){
+      var m=g.title.match(KEY), c={id:g.ref,src:'gh',item:g,kids:[]}; byRef[g.ref]=c;
+      if(m&&byKey[m[0]]) byKey[m[0]].kids.push(c); else list.push(c);
+    });
+    DATA.own.forEach(function(o){
+      var c={id:'own-'+o.id,src:'own',item:o,kids:[]}, k=o.title.match(KEY), r=o.title.match(REF);
+      if(k&&byKey[k[0]]) byKey[k[0]].kids.push(c);
+      else if(r&&byRef[r[0]]) byRef[r[0]].kids.push(c);
+      else list.push(c);
+    });
+    return list;
+  }
+  function isDone(c){ return c.src==='ims'?c.item.status==='완료':c.src==='own'?c.item.done:false; }
+  function inFocus(c){
+    if(isDone(c)) return false;
+    if(DATA.focusPinned[c.id]===false) return false;
+    if(DATA.focusPinned[c.id]) return true;
+    var d=c.item.due; return !!d&&d<=TODAY;
+  }
+  function find(id){ var hit=null; cards().forEach(function(c){ if(c.id===id) hit=c; c.kids.forEach(function(k){ if(k.id===id) hit=k; k.kids.forEach(function(x){ if(x.id===id) hit=x; }); }); }); return hit; }
+
+  function line(c,opts){
+    opts=opts||{}; var i=c.item, done=isDone(c), main, src;
+    if(c.src==='ims'){ src=h('span',{class:'src ims',text:'IMS'});
+      main=[h('span',{class:'title'},[h('a',{href:IMS_BASE+i.key,target:'_blank',rel:'noopener',class:'mono',text:i.key}),' '+i.title]),
+            h('span',{class:'sub'},[h('span',{text:i.status}),h('span',{text:i.role}),dueEl(i.due,done)])]; }
+    else if(c.src==='gh'){ src=h('span',{class:'src gh',text:'GitHub'});
+      main=[h('span',{class:'title'},[h('span',{class:'mono',text:i.ref}),' '+i.title]),
+            h('span',{class:'sub'},[h('span',{text:i.kind}),h('span',{text:i.state})])]; }
+    else { src=h('button',{type:'button',class:'chk','aria-label':done?'완료 취소':'완료로 표시',text:done?'✓':'',on:{click:function(){i.done=!i.done;render();}}});
+      main=[h('span',{class:'title',text:i.title}),h('span',{class:'sub'},[h('span',{text:'직접 적은 일'}),dueEl(i.due,done)])]; }
+    var acts=[];
+    if(opts.focusBtn&&!done){ var on=inFocus(c);
+      acts.push(h('button',{type:'button',class:'act',text:on?'집중에서 내리기':'오늘 집중으로',on:{click:function(){DATA.focusPinned[c.id]=!on;render();}}})); }
+    if(c.src==='own'&&opts.del) acts.push(h('button',{type:'button',class:'act',text:'삭제',on:{click:function(){DATA.own=DATA.own.filter(function(o){return o!==i;});render();}}}));
+    return h('div',{class:'row'+(done?' done':'')},[opts.rank?h('span',{class:'rank num',text:opts.rank}):null,src,h('span',{class:'main'},main.concat(opts.why?[h('span',{class:'why',text:opts.why})]:[]))].concat(acts));
+  }
+  function card(c,opts){
+    opts=opts||{};
+    var keep=function(k){return (showDone||!isDone(k))&&!(opts.hideFocus&&inFocus(k));};
+    var kids=c.kids.filter(keep);
+    var el=h('div',{class:'card'+(opts.rank===1?' first':'')},[line(c,opts)]);
+    var canAdd=opts.addChild&&c.src!=='own';
+    if(kids.length||canAdd){
+      /* 딸린 일은 접어 두고, 눌렀을 때만 펼친다. */
+      var n=0; kids.forEach(function(k){ n+=1+k.kids.filter(keep).length; });
+      var isOpen=!!openCards[c.id];
+      el.appendChild(h('button',{type:'button',class:'more','aria-expanded':isOpen?'true':'false',on:{click:function(){openCards[c.id]=!isOpen;render();}}},
+        [h('span',{class:'caret','aria-hidden':'true',text:'▶'}),n?'딸린 일 '+n+'건':'딸린 일 추가']));
+      if(isOpen){
+        var box=h('div',{class:'kids'},kids.map(function(k){
+          var w=h('div',{style:'display:flex;flex-direction:column;gap:6px'},[line(k,{del:opts.del})]);
+          k.kids.forEach(function(x){ if(keep(x)) w.appendChild(h('div',{style:'margin-left:24px'},[line(x,{del:opts.del})])); });
+          return w; }));
+        if(canAdd) box.appendChild(adder('이 카드에 딸린 할 일 추가',function(t){ DATA.own.push({id:nextId++,title:(c.src==='ims'?c.item.key:c.item.ref)+' '+t,due:null,done:false}); }));
+        el.appendChild(box);
+      }
+    }
+    return el;
+  }
+  function adder(ph,fn){
+    var input=h('input',{placeholder:ph,'aria-label':ph});
+    return h('form',{class:'add',on:{submit:function(e){e.preventDefault(); var t=input.value.trim(); if(!t) return; fn(t); render();}}},[input,h('button',{class:'btn ghost',type:'submit',text:'추가'})]);
+  }
+  function sec(title,ids,hint,body){ return h('section',{class:'sec'},[h('div',{class:'sechead'},[h('h2',{},[title,fr(ids)]),hint?h('span',{text:hint}):null])].concat(body)); }
+  function stateTag(n){ return n.type==='work'?null:n.status==='pub'?h('span',{class:'tag ok',text:'발행됨'}):n.status==='diff'?h('span',{class:'tag warn',text:'발행본과 다름'}):h('span',{class:'tag',text:'초안'}); }
+  function typeTag(n){ return h('span',{class:'tag '+(n.type==='work'?'work':'essay'),text:n.type==='work'?'업무 노트':'고찰'}); }
+  function openNoteView(n){ noteOpen=n.id; noteEdit=false; if(route()==='notes'){ render(); window.scrollTo(0,0); } else location.hash='notes'; }
+  function noteRow(n,full){
+    var first=n.body.split('\n').filter(function(l){return l&&l[0]!=='#';})[0]||'';
+    return h('button',{type:'button',class:'card','aria-label':n.title+' 열기',on:{click:function(){openNoteView(n);}}},[h('span',{class:'row'},[h('span',{style:'margin-top:1px'},[typeTag(n)]),
+      h('span',{class:'main'},[h('span',{class:'title',text:(n.pinned?'📌 ':'')+n.title}),
+        full?h('span',{class:'excerpt',text:first.replace(/^(- |\d+\. )/,'').replace(/[*`]/g,'')}):null,
+        h('span',{class:'sub'},[h('span',{class:'num',text:'고침 '+n.updated})].concat(n.tags.map(function(t){return h('span',{text:'#'+t});})).concat([stateTag(n),n.replies?h('span',{class:'tag warn',text:'새 답글 '+n.replies}):null]))])])]);
+  }
+  /* 마크다운 중 제목·목록·굵게·코드만 서식으로 보여준다. 외부 라이브러리는 쓰지 않는다(C-2). */
+  function inline(el,text){
+    text.split(/(\*\*[^*]+\*\*|`[^`]+`)/).forEach(function(part){
+      if(/^\*\*/.test(part)) el.appendChild(h('strong',{text:part.slice(2,-2)}));
+      else if(/^`/.test(part)) el.appendChild(h('code',{text:part.slice(1,-1)}));
+      else if(part) el.appendChild(document.createTextNode(part));
+    }); return el;
+  }
+  function markdown(src){
+    var box=h('div',{class:'md'}), list=null;
+    src.split('\n').forEach(function(l){
+      var ul=l.match(/^- (.*)/), ol=l.match(/^\d+\. (.*)/), hd=l.match(/^#+ (.*)/);
+      if(ul||ol){ var tag=ul?'ul':'ol'; if(!list||list.tagName.toLowerCase()!==tag){ list=h(tag); box.appendChild(list); } list.appendChild(inline(h('li'),(ul||ol)[1])); return; }
+      list=null;
+      if(hd) box.appendChild(inline(h('h3'),hd[1])); else if(l.trim()) box.appendChild(inline(h('p'),l));
+    }); return box;
+  }
+  function noteDetail(n){
+    var kids=[h('button',{type:'button',class:'back',text:'← 노트 목록',on:{click:function(){noteOpen=null;noteEdit=false;render();}}}),
+      h('div',{class:'notehead'},[h('div',{class:'sub'},[typeTag(n),h('span',{class:'num',text:'고침 '+n.updated})].concat(n.tags.map(function(t){return h('span',{text:'#'+t});}))),
+        h('h2',{},[(n.pinned?'📌 ':'')+n.title,fr('FR-13 · FR-14')])])];
+    if(n.type==='essay'){
+      var msg=n.status==='draft'?'아직 발행하지 않은 초안이에요.':n.status==='diff'?'발행한 뒤에 고친 내용이 있어요. 발행본은 예전 내용 그대로예요.':'발행본과 원본이 같아요.';
+      var btns=n.status==='draft'?[h('button',{type:'button',class:'btn',text:'발행'})]
+        :[n.status==='diff'?h('button',{type:'button',class:'btn',text:'발행본 갱신'}):null,h('button',{type:'button',class:'btn ghost',text:'발행 거두기'}),h('a',{href:'https://github.com/sj-meliora/thinking-aloud/discussions',target:'_blank',rel:'noopener',style:'font-size:13.5px;font-weight:600',text:n.replies?'Discussion 보기 · 새 답글 '+n.replies:'Discussion 보기'})];
+      kids.push(h('div',{class:'pubbar'},[h('span',{class:'state'},[stateTag(n),' '+msg,fr('FR-16–18 · FR-20')]),h('div',{class:'note-actions'},btns)]));
+    }
+    if(noteEdit){
+      var ta=h('textarea',{class:'editor','aria-label':'노트 원문'}); ta.value=n.body;
+      kids.push(ta);
+      kids.push(h('div',{class:'note-actions'},[h('button',{type:'button',class:'btn',text:'저장',on:{click:function(){ n.body=ta.value; n.updated='12-07'; if(n.status==='pub') n.status='diff'; noteEdit=false; render(); }}}),
+        h('button',{type:'button',class:'btn ghost',text:'취소',on:{click:function(){noteEdit=false;render();}}}),h('span',{class:'hint',text:'마크다운으로 써요. 서식은 저장한 뒤에 보여요.'})]));
+    } else {
+      kids.push(markdown(n.body));
+      kids.push(h('div',{class:'note-actions'},[h('button',{type:'button',class:'btn ghost',text:'고치기',on:{click:function(){noteEdit=true;render();}}}),
+        h('button',{type:'button',class:'btn ghost',text:n.pinned?'고정 풀기':'고정',on:{click:function(){n.pinned=!n.pinned;render();}}}),
+        n.type==='work'?h('span',{class:'hint'},['업무 노트는 deskmate 안에만 있어요.',fr('FR-15')]):null]));
+    }
+    view.appendChild(h('div',{style:'display:flex;flex-direction:column;gap:16px'},kids));
+  }
+
+  var VIEWS={
+    today:{name:'오늘',draw:function(){
+      /* 집중에 올라간 일은 아래 목록에서 뺀다. 카드가 통째로 올라가면 딸린 일도 함께 보여주고, 딸린 일만 올라가면 그 일만 올린다. */
+      var all=cards(), found=[], focus=[];
+      all.forEach(function(c){
+        if(inFocus(c)){ found.push(c); return; }
+        c.kids.forEach(function(k){ if(inFocus(k)) found.push(k); else k.kids.forEach(function(x){ if(inFocus(x)) found.push(x); }); });
+      });
+      DATA.priority.forEach(function(p){ found.forEach(function(c){ if(c.id===p.id) focus.push([c,p.why]); }); });
+      found.forEach(function(c){ if(!focus.some(function(f){return f[0]===c;})) focus.push([c,DATA.focusPinned[c.id]?"직접 '오늘 집중'으로 올린 일이에요.":'기한이 오늘이거나 지났어요.']); });
+      var open=all.filter(function(c){return !isDone(c)&&!inFocus(c);});
+      view.appendChild(sec('오늘 집중할 일','FR-1 · FR-2 · FR-3 · FR-29','순서는 밤사이 수집한 항목으로 Claude 가 정했어요',
+        focus.length?focus.map(function(f,n){ return card(f[0],{rank:n+1,why:f[1],focusBtn:true}); })
+                    :[h('p',{class:'hint',text:'오늘 집중할 일이 없어요.'})]));
+      view.appendChild(h('p',{class:'hint'},[open.length?'그 밖에 열려 있는 일이 '+open.length+'건 있어요. ':'그 밖에 열려 있는 일은 없어요. ',h('a',{href:'#tasks',text:'할 일에서 보기'})]));
+      view.appendChild(sec('바로 추가','FR-4 · FR-7','제목에 PLAT-101 이나 example/test-map#8 을 넣으면 그 카드에 붙어요',
+        [adder('할 일을 적어 보세요',function(t){ DATA.own.push({id:nextId++,title:t,due:null,done:false}); })]));
+      view.appendChild(h('div',{class:'two'},[
+        sec('최근 노트','FR-1 · FR-13',null,DATA.notes.slice().sort(function(a,b){return a.updated<b.updated?1:-1;}).slice(0,3).map(function(n){return noteRow(n,false);})),
+        sec('새 답글','FR-20',null,[h('div',{class:'card'},[h('span',{class:'title',text:'테스트 공백은 왜 늦게 보이는가'}),h('span',{class:'sub',text:'thinking-aloud 의 Discussion 에 답글 2개가 새로 달렸어요.'})])])
+      ]));
+    }},
+    tasks:{name:'할 일',draw:function(){
+      var all=cards().filter(function(c){ return (srcFilter==='all'||c.src===srcFilter)&&(showDone||!isDone(c)); });
+      view.appendChild(sec('할 일','FR-6 · FR-8 · FR-9 · FR-10',all.length+'건',[
+        h('div',{class:'filters'},[['all','전체'],['ims','IMS'],['gh','GitHub'],['own','직접 적은 일']].map(function(f){
+          return h('button',{type:'button',class:'pill','aria-pressed':srcFilter===f[0]?'true':'false',text:f[1],on:{click:function(){srcFilter=f[0];render();}}}); })
+          .concat([h('button',{type:'button',class:'pill','aria-pressed':showDone?'true':'false',text:'완료한 것 포함',on:{click:function(){showDone=!showDone;render();}}})]))
+      ].concat(all.map(function(c){return card(c,{focusBtn:true,addChild:true,del:true});}))));
+      view.appendChild(sec('IMS 담당 이슈','FR-12 · FR-11','읽기 전용 · 원본은 링크에서 확인해요',[
+        h('div',{class:'tablewrap'},[h('table',{},[
+          h('thead',{},[h('tr',{},['키','제목','상태','역할','완료 기한'].map(function(t){return h('th',{scope:'col',text:t});}))]),
+          h('tbody',{},DATA.ims.map(function(i){ var done=i.status==='완료'; return h('tr',{},[
+            h('td',{},[h('a',{href:IMS_BASE+i.key,target:'_blank',rel:'noopener',class:'mono',text:i.key})]),
+            h('td',{text:i.title}),h('td',{text:i.status}),h('td',{text:i.role}),
+            h('td',{class:'num'+(late(i.due)&&!done?' due late':''),text:i.due||'없음'})]); }))])])]));
+    }},
+    projects:{name:'프로젝트',draw:function(){
+      view.appendChild(sec('내가 관리하는 프로젝트','FR-26','저장소 '+DATA.projects.length+'개',[
+        h('div',{class:'grid'},DATA.projects.map(function(p){ return h('div',{class:'card'},[
+          h('span',{class:'title mono',style:'font-size:14px',text:p.repo}),h('span',{class:'sub',text:p.desc}),
+          h('div',{class:'row',style:'gap:22px'},[
+            h('span',{},[h('span',{class:'big num',style:p.issues?'color:var(--attn)':'',text:p.issues}),h('span',{class:'hint',text:' 열린 이슈'})]),
+            h('span',{},[h('span',{class:'big num',text:p.prs}),h('span',{class:'hint',text:' 열린 PR'})])]),
+          h('span',{class:'sub',text:'마지막 푸시 '+p.pushed})]); }))]));
+    }},
+    notes:{name:'노트',draw:function(){
+      var cur=null; DATA.notes.forEach(function(n){ if(n.id===noteOpen) cur=n; });
+      if(cur){ noteDetail(cur); return; }
+      var tags=[]; DATA.notes.forEach(function(n){ n.tags.forEach(function(t){ if(tags.indexOf(t)<0) tags.push(t); }); });
+      var q=noteQuery.trim().toLowerCase();
+      var shown=DATA.notes.filter(function(n){ return (noteType==='all'||n.type===noteType)&&(!noteTag||n.tags.indexOf(noteTag)>=0)&&(!q||(n.title+' '+n.body+' '+n.tags.join(' ')).toLowerCase().indexOf(q)>=0); })
+        .sort(function(a,b){ return (b.pinned?1:0)-(a.pinned?1:0)||(a.updated<b.updated?1:-1); });
+      var search=h('input',{placeholder:'제목·본문·태그로 찾기','aria-label':'노트 찾기',id:'noteq'}); search.value=noteQuery;
+      search.addEventListener('input',function(){ noteQuery=search.value; render(); var el=document.getElementById('noteq'); el.focus(); el.setSelectionRange(el.value.length,el.value.length); });
+      function mk(type){ return function(){ var n={id:nextId++,type:type,title:type==='work'?'새 업무 노트':'새 고찰',tags:[],updated:'12-07',body:'',status:type==='essay'?'draft':undefined,replies:0}; DATA.notes.push(n); noteOpen=n.id; noteEdit=true; render(); }; }
+      view.appendChild(sec('노트','FR-13 · FR-14 · FR-15',shown.length+'개',[
+        h('div',{class:'add'},[search,h('button',{type:'button',class:'btn ghost',text:'업무 노트 쓰기',on:{click:mk('work')}}),h('button',{type:'button',class:'btn ghost',text:'고찰 쓰기',on:{click:mk('essay')}})]),
+        h('div',{class:'filters'},[['all','전체'],['work','업무 노트'],['essay','고찰']].map(function(f){
+          return h('button',{type:'button',class:'pill','aria-pressed':noteType===f[0]?'true':'false',text:f[1],on:{click:function(){noteType=f[0];render();}}}); })
+          .concat(tags.map(function(t){ return h('button',{type:'button',class:'pill','aria-pressed':noteTag===t?'true':'false',text:'#'+t,on:{click:function(){noteTag=noteTag===t?null:t;render();}}}); })))
+      ].concat(shown.length?shown.map(function(n){return noteRow(n,true);}):[h('p',{class:'hint',text:'조건에 맞는 노트가 없어요.'})])));
+    }},
+    report:{name:'주간 보고',draw:function(){
+      var r=DATA.report, inhouse=chat.inhouse;
+      function list(t,a){ return h('div',{},[h('h3',{text:t}),h('ul',{},a.map(function(x){return h('li',{text:x});}))]); }
+      view.appendChild(sec('주간 보고 초안','FR-27 · FR-25','올릴 곳: '+r.page,[
+        h('p',{class:'notice',text:inhouse?'사내 모델과 대화하고 있어요. 내용을 확인한 뒤에 올릴 수 있어요.':'Confluence 에 쓰는 일은 사내 모델이 맡아요. 대화창에서 사내 모델로 바꾼 뒤에 올릴 수 있어요. 아래 초안은 수집해 둔 항목과 완료 이력만으로 만든 것이에요.'}),
+        h('div',{class:'draft'},[list('이번 주에 끝낸 일',r.done),list('진행하고 있는 일',r.doing),list('다음 주에 할 일',r.next)]),
+        h('div',{class:'note-actions'},[h('button',{type:'button',class:'btn',disabled:!inhouse,text:'확인하고 Confluence 에 올리기'}),h('button',{type:'button',class:'btn ghost',text:'초안 고치기'})])]));
+    }}
+  };
+
+  /* 대화창. 답은 미리 적어 둔 것이다. */
+  var chat={inhouse:false,pending:null,log:[]};
+  var logEl=document.getElementById('log'), chatEl=document.getElementById('chat');
+  var INHOUSE=/ims|confluence|컨플루언스|주간 ?보고|task|본문|댓글|이슈.*(추가|만들|등록)/i;
+  function say(who,text,extra){ chat.log.push({who:who,text:text,extra:extra,inhouse:chat.inhouse}); drawChat(); }
+  function drawChat(){
+    chatEl.classList.toggle('inhouse',chat.inhouse);
+    document.getElementById('model').textContent=chat.inhouse?'사내 모델':'Claude Code · 외부 모델';
+    document.getElementById('switch').textContent=chat.inhouse?'Claude Code 로 돌아가기':'사내 모델로 바꾸기';
+    logEl.textContent='';
+    chat.log.forEach(function(m){ var el=h('div',{class:'msg '+m.who,text:m.text}); if(m.extra) m.extra(el); logEl.appendChild(el); });
+    logEl.scrollTop=logEl.scrollHeight;
+  }
+  function setModel(inhouse){
+    if(chat.inhouse===inhouse) return;
+    if(!inhouse){ chat.log=chat.log.filter(function(m){return !m.inhouse;}); chat.inhouse=false; chat.pending=null;
+      say('sys','Claude Code 로 돌아왔어요. 사내 모델과 나눈 대화는 넘기지 않았어요.'); }
+    else { chat.inhouse=true; say('sys','사내 모델로 바꿨어요. 여기서 나눈 대화는 외부로 나가지 않아요.');
+      if(chat.pending){ var p=chat.pending; chat.pending=null; handleInhouse(p); } }
+    if(route()==='report') render();
+  }
+  function handleInhouse(t){
+    if(/주간 ?보고|confluence|컨플루언스/i.test(t)) say('ai','이번 주 초안을 주간 보고 화면에 준비했어요. 내용을 확인하시면 지정한 페이지에 올릴게요.',function(el){
+      el.appendChild(h('br')); el.appendChild(h('a',{class:'btn',href:'#report',text:'초안 보기'})); });
+    else if(/추가|만들|등록|task/i.test(t)) say('ai','이 내용으로 IMS 에 새 이슈를 만들까요?',function(el){
+      var box=h('div',{class:'confirm'},[h('b',{text:'제목'}),h('span',{text:'배포 캐시 점검 절차 문서화'}),h('b',{text:'본문'}),h('span',{text:'PLAT-101 재발을 막기 위한 점검 절차를 정리한다.'}),h('b',{text:'담당자'}),h('span',{text:'나'})]);
+      el.appendChild(box);
+      el.appendChild(h('button',{type:'button',class:'btn',text:'만들기',on:{click:function(){say('sys','시안이라서 실제로 만들지는 않아요.');}}}));
+      el.appendChild(h('button',{type:'button',class:'btn ghost',text:'취소'})); });
+    else say('ai','사내 모델이 IMS 의 본문과 댓글을 읽고 답하는 자리예요. 시안에서는 답을 준비하지 않았어요.');
+  }
+  function handle(t){
+    say('me',t);
+    if(chat.inhouse){ handleInhouse(t); return; }
+    if(/뭐부터|우선|오늘/.test(t)){ say('ai','밤사이 수집한 항목으로 정한 순서예요.\n'+DATA.priority.map(function(p,n){ var c=find(p.id); return (n+1)+'. '+(c.src==='ims'?c.item.key+' ':'')+c.item.title+'\n   '+p.why; }).join('\n')+'\n\n이슈의 내용은 수집하지 않아서, 자세한 것은 링크에서 확인해 주세요.'); return; }
+    var k=t.match(KEY);
+    if(k&&/어떻게|됐|상태|경과/.test(t)){ var hs=DATA.history.filter(function(x){return x.key===k[0];});
+      say('ai',hs.length?k[0]+' 에 대해 남겨 둔 이력이에요.\n'+hs.map(function(x){return '· '+x.at+' '+x.what;}).join('\n')+'\n\n본문과 댓글은 수집하지 않아서 그 안의 논의는 알 수 없어요.':k[0]+' 에 대해 남겨 둔 이력이 없어요.'); return; }
+    if(INHOUSE.test(t)){ chat.pending=t; say('ai','이 지시는 IMS 나 Confluence 를 다뤄야 해서 지금 모델로는 처리하지 않아요. 사내 모델로 바꾸면 이어서 처리할게요.',function(el){
+      el.appendChild(h('br')); el.appendChild(h('button',{type:'button',class:'btn',text:'사내 모델로 바꾸기',on:{click:function(){setModel(true);}}})); }); return; }
+    say('ai','시안이라서 이 질문에는 답을 준비하지 않았어요. 아래의 예시 질문을 눌러 보세요.');
+  }
+  document.getElementById('switch').addEventListener('click',function(){ setModel(!chat.inhouse); });
+  document.getElementById('chatform').addEventListener('submit',function(e){ e.preventDefault(); var i=document.getElementById('chatinput'), t=i.value.trim(); if(!t) return; i.value=''; handle(t); });
+  ['오늘은 뭐부터 할까?','PLAT-101 어떻게 됐어?','IMS 에 task 추가해 줘','주간 보고 써 줘'].forEach(function(s){
+    document.getElementById('sugg').appendChild(h('button',{type:'button',text:s,on:{click:function(){handle(s);}}})); });
+
+  function route(){ var id=(location.hash||'').slice(1); return VIEWS[id]?id:'today'; }
+  function render(){
+    var cur=route(), tabs=document.getElementById('tabs');
+    tabs.textContent='';
+    Object.keys(VIEWS).forEach(function(id){ tabs.appendChild(h('a',{href:'#'+id,'aria-current':id===cur?'page':null,text:VIEWS[id].name,on:{click:function(){ noteOpen=null; noteEdit=false; if(id===cur) render(); }}})); });
+    view.textContent=''; VIEWS[cur].draw();
+  }
+  document.getElementById('meta').appendChild(document.createTextNode('2026-12-07 월요일 · IMS 밤사이 수집 '+time(DATA.sync.ims)+' · GitHub 갱신 '+time(DATA.sync.github)));
+  document.getElementById('meta').appendChild(fr('FR-5'));
+  document.getElementById('frtoggle').addEventListener('change',function(e){ document.body.classList.toggle('showfr',e.target.checked); });
+  window.addEventListener('hashchange',function(){ render(); window.scrollTo(0,0); });
+  say('ai','좋은 아침이에요. 밤사이 수집한 결과로 오늘 순서를 정리해 두었어요. 기한이 지난 PLAT-118 부터 보시는 것을 권해요.');
+  render();
+})();
+</script>
+</body>
+</html>
