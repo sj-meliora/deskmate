@@ -5,7 +5,7 @@
 - 요구사항: [REQUIREMENTS.md](REQUIREMENTS.md)
 - 설계: [DESIGN.md](DESIGN.md)
 - 화면 시안: [docs/mockup/index.html](docs/mockup/index.html) — 내려받아 브라우저로 열어요. 표시되는 내용은 지어낸 예시예요.
-- 최신 시안: [docs/prototype/index.html](docs/prototype/index.html) — 아직 구현하지 않은 요구사항(FR-31–FR-33)의 모습까지 담았어요. 같은 방법으로 열어요.
+- 최신 시안: [docs/prototype/index.html](docs/prototype/index.html) — 아직 구현하지 않은 화면(프로젝트 · 주간 보고)의 모습까지 담았어요. 같은 방법으로 열어요.
 - 짝이 되는 저장소: [thinking-aloud](https://github.com/sj-meliora/thinking-aloud) — deskmate 에서 쓴 고찰을 발행하고 대화하는 곳
 
 ## 실행
@@ -41,7 +41,8 @@ npm run init-data
 - IMS, Confluence, 주간 보고에 관한 지시는 Claude 에게 보내지 않고 사내 모델로 바꾸라고 안내해요. 사내 모델은 아직 연결하지 않았어요.
 - 대화는 서버를 켜 둔 동안 한 세션으로 이어져요. `/clear` 를 입력하거나 서버를 다시 켜면 새로 시작해요.
 - 입력란에 `/` 를 입력하면 쓸 수 있는 명령이 보여요. `/today` 는 오늘 무엇부터 할지 묻고, `/clear` 는 새 대화를 시작해요.
-- 오늘 화면이나 할 일 화면의 카드를 끌어다 대화창에 놓으면, 그 일을 파악해서 정리한 뒤에 무엇을 할지 물어요. IMS 카드는 사내 모델이 맡는 일이라서, 사내 모델로 바꾸라는 안내까지만 동작해요.
+- 오늘 화면이나 할 일 화면의 카드를 끌어다 대화창에 놓거나, 카드를 선택한 뒤 `Enter` 를 누르면, 그 일을 파악해서 정리한 뒤에 무엇을 할지 물어요. IMS 카드는 사내 모델이 맡는 일이라서, 사내 모델로 바꾸라는 안내까지만 동작해요.
+- 카드는 `↑` `↓` 나 `k` `j` 로 골라요. `Esc` 를 누르면 선택이 풀려요.
 
 ## 테스트
 
