@@ -272,8 +272,35 @@ function render() {
   const banner = document.getElementById('banner');
   banner.hidden = S.mode !== 'sample';
   banner.textContent = '샘플 데이터로 동작하고 있어요. 여기서 바꾼 내용은 저장소에 남지 않아요.';
+  drawSave();
   view.textContent = '';
   VIEWS[cur].draw();
+}
+
+// 저장한 내용이 원격에 올라갔는지 보여준다 (DP-7). 샘플로 동작할 때는 올릴 것이 없어서 숨긴다.
+let syncing = false;
+function drawSave() {
+  const el = document.getElementById('save');
+  const save = S.save;
+  el.hidden = !save;
+  if (!save) return;
+  const hm = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const text = {
+    synced: save.lastPushedAt ? `모두 올렸어요 · ${hm(save.lastPushedAt)}` : '모두 올라가 있어요',
+    pending: save.unpushed ? `아직 올리지 않은 변경이 ${save.unpushed}건 있어요` : '아직 올리지 않은 변경이 있어요',
+    starting: '저장 상태를 확인하고 있어요',
+  }[save.state] || save.message || '저장 상태를 알 수 없어요';
+  el.className = `save${['conflict', 'offline', 'error'].includes(save.state) ? ' warn' : ''}`;
+  el.textContent = '';
+  el.appendChild(h('span', { text }));
+  if (save.state !== 'local-only') {
+    el.appendChild(h('button', { type: 'button', disabled: syncing, text: syncing ? '올리는 중' : '지금 올리기', on: { click: async () => {
+      syncing = true; drawSave();
+      try { await api('POST', '/api/sync', {}); S = await api('GET', '/api/state'); showError(''); }
+      catch (err) { showError(err.message); }
+      syncing = false; render();
+    } } }));
+  }
 }
 
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
