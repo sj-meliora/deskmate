@@ -1,26 +1,16 @@
-// deskmate 화면. 오늘 · 할 일 · 노트 (1단계: FR-1–FR-15).
+// deskmate 화면. 오늘 · 할 일 · 노트 (1단계: FR-1–FR-15). 대화창은 chat.js 에 있다.
 // 모양은 docs/mockup 의 시안을 따르고, 엮기와 집중 판정은 서버와 같은 규칙(shared/)을 쓴다.
 
 import { buildCards, isDone, isLate, inFocus, focusEntries, openCards, dueOf } from '/shared/rules.js';
 import { renderMarkdown, firstLine } from '/shared/markdown.js';
+import { h } from '/web/dom.js';
+import { initChat } from '/web/chat.js';
 
 const view = document.getElementById('view');
 let S = null; // 서버에서 받은 상태
 
 // 화면에만 있는 상태. data/ 에는 넣지 않는다 (DP-16).
 const ui = { src: 'all', showDone: false, open: {}, note: null, noteEdit: false, noteType: 'all', noteTag: null, noteQuery: '' };
-
-function h(tag, attrs, kids) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v == null || v === false) continue;
-    if (k === 'text') el.textContent = String(v);
-    else if (k === 'on') for (const [e, fn] of Object.entries(v)) el.addEventListener(e, fn);
-    else el.setAttribute(k, v === true ? '' : String(v));
-  }
-  for (const c of kids || []) if (c) el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
-  return el;
-}
 
 async function api(method, path, body) {
   const res = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -304,6 +294,11 @@ function drawSave() {
 }
 
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+
+// 대화 중에 Claude 가 노트나 할 일을 고쳤으면 화면을 다시 그린다. 노트를 고치고 있을 때는 입력을 지우지 않도록 그대로 둔다.
+initChat({ onChanged: async () => {
+  try { S = await api('GET', '/api/state'); if (!ui.noteEdit) render(); } catch (err) { showError(err.message); }
+} });
 
 try {
   S = await api('GET', '/api/state');

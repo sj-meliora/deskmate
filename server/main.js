@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ChatError, ClaudeChat, needsInhouse } from './chat.js';
 import { ROOT, initData, resolveDataDir } from './datadir.js';
 import { DataSync } from './sync.js';
 import { Store, StoreError } from './store.js';
@@ -11,6 +12,7 @@ import { Store, StoreError } from './store.js';
 const HOST = '127.0.0.1';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 const MAX_BODY = 1024 * 1024;
+const MAX_MESSAGE = 8000;
 
 function send(res, status, body, headers = {}) {
   const text = typeof body === 'string' ? body : JSON.stringify(body);
@@ -52,7 +54,40 @@ function serveStatic(res, urlPath) {
   });
 }
 
-export function createServer({ store, mode, sync = null }) {
+/**
+ * 대화창의 메시지 하나를 처리한다 (DP-10, DP-11). 답은 한 줄에 사건 하나씩, 받는 대로 흘려보낸다.
+ * 사내 모델로 가야 하는 메시지는 Claude 에게 보내지 않는다.
+ */
+async function chatTurn(req, res, body, { chat, sync }) {
+  const text = typeof body.text === 'string' ? body.text.trim() : '';
+  if (!text) throw new StoreError(400, '메시지가 비어 있어요.');
+  if (text.length > MAX_MESSAGE) throw new StoreError(400, '메시지가 너무 길어요.');
+  const inhouse = body.model === 'inhouse';
+  const toClaude = !inhouse && !needsInhouse(text);
+  if (toClaude && !chat) throw new StoreError(503, '대화창이 Claude Code 에 연결되어 있지 않아요.');
+  if (toClaude && chat.busy) throw new StoreError(409, '앞의 메시지에 답하는 중이에요.');
+
+  res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' });
+  const emit = (ev) => { if (!res.writableEnded) res.write(`${JSON.stringify(ev)}\n`); };
+  if (inhouse) {
+    // 사내 모델을 부르는 방식(DQ1)이 정해지지 않아서 아직 연결하지 않았다.
+    emit({ type: 'notice', text: '사내 모델은 아직 연결하지 않았어요. 연결하는 방식을 사내에서 확인한 뒤에 만들 예정이에요.' });
+  } else if (!toClaude) {
+    emit({ type: 'handoff' });
+  } else {
+    // 화면을 닫거나 멈추기를 누르면 Claude Code 도 끝낸다.
+    const stop = new AbortController();
+    res.on('close', () => { if (!res.writableEnded) stop.abort(); });
+    const result = await chat.send(text, emit, stop.signal);
+    if (result.changed && sync) sync.touch();
+    emit({ type: 'done', changed: result.changed });
+    return res.end();
+  }
+  emit({ type: 'done', changed: false });
+  return res.end();
+}
+
+export function createServer({ store, mode, sync = null, chat = null }) {
   // 데이터를 바꾼 요청이 성공하면 커밋할 것이 생겼다고 알린다 (DP-7).
   const changed = (res, status, body) => { if (sync) sync.touch(); return send(res, status, body); };
   return http.createServer(async (req, res) => {
@@ -93,9 +128,15 @@ export function createServer({ store, mode, sync = null }) {
         if (!sync) return send(res, 200, null);
         return send(res, 200, await sync.syncNow());
       }
+      if (parts[1] === 'chat' && parts.length === 2) {
+        if (req.method === 'POST') return await chatTurn(req, res, body, { chat, sync });
+        // 새 대화를 시작한다. 다음 메시지부터 이전 세션을 이어 가지 않는다.
+        if (req.method === 'DELETE') { if (chat) chat.reset(); return send(res, 200, { ok: true }); }
+      }
       return send(res, 404, { error: '찾을 수 없어요.' });
     } catch (err) {
-      if (err instanceof StoreError) return send(res, err.status, { error: err.message });
+      if (res.headersSent) { console.error(err); return res.end(); }
+      if (err instanceof StoreError || err instanceof ChatError) return send(res, err.status, { error: err.message });
       console.error(err);
       return send(res, 500, { error: '서버에서 오류가 났어요.' });
     }
@@ -113,7 +154,7 @@ async function main() {
   // 샘플로 동작할 때는 임시 폴더라서 커밋할 것이 없다.
   const sync = mode === 'data' ? new DataSync(dir) : null;
   if (sync) await sync.start();
-  const server = createServer({ store: new Store(dir), mode, sync });
+  const server = createServer({ store: new Store(dir), mode, sync, chat: new ClaudeChat({ cwd: dir }) });
   server.listen(port, HOST, () => {
     console.log(`deskmate: http://${HOST}:${port}`);
     if (reason) console.log(reason);
