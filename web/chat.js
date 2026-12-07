@@ -8,8 +8,6 @@ import { COMMANDS, pick, suggest } from '/web/commands.js';
 const HANDOFF_TEXT = '이 지시는 IMS 나 Confluence 를 다뤄야 해서 지금 모델로는 처리하지 않아요. 사내 모델로 바꾸면 이어서 처리할게요.';
 const TOOL_TEXT = { Read: '읽는 중', Glob: '찾는 중', Grep: '찾는 중', Edit: '고치는 중', Write: '쓰는 중' };
 
-/** 끌어다 놓을 때 카드를 담는 형식. 이 이름으로 온 것만 카드로 받는다. */
-export const CARD_TYPE = 'application/x-deskmate-card';
 const SRC_LABEL = { ims: 'IMS', gh: 'GitHub', own: '할 일' };
 
 export function initChat({ onChanged }) {
@@ -198,18 +196,6 @@ export function initChat({ onChanged }) {
     drawSlash();
     if (text.startsWith('/')) { runCommand(text); return; }
     send(text);
-  });
-  // 카드를 끌어다 놓는 자리. 끄는 동안에는 대화창 전체가 놓을 수 있는 자리로 보인다.
-  const isCard = (e) => [...e.dataTransfer.types].includes(CARD_TYPE);
-  chatEl.addEventListener('dragover', (e) => { if (isCard(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; chatEl.classList.add('drop'); } });
-  chatEl.addEventListener('dragleave', (e) => { if (!chatEl.contains(e.relatedTarget)) chatEl.classList.remove('drop'); });
-  chatEl.addEventListener('drop', (e) => {
-    if (!isCard(e)) return;
-    e.preventDefault();
-    chatEl.classList.remove('drop');
-    let card;
-    try { card = JSON.parse(e.dataTransfer.getData(CARD_TYPE)); } catch { return; }
-    if (card && typeof card === 'object') sendCard(card);
   });
 
   drawHead();
