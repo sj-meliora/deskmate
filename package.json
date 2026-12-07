@@ -7,6 +7,7 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "start": "node server/main.js",
+    "init-data": "node server/main.js init-data",
     "test": "node --test"
   },
   "dependencies": {}

@@ -81,13 +81,13 @@ test('다른 날에 정한 우선순위는 내려주지 않는다', () => {
   assert.deepEqual(later.state('sample').priority, []);
 });
 
-test('data 폴더가 없으면 샘플을 임시 폴더에 복사해서 쓴다', () => {
+test('data 폴더가 없으면 샘플을 임시 폴더에 복사해서 쓴다', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'deskmate-root-'));
   fs.cpSync(path.join(ROOT, 'sample'), path.join(root, 'sample'), { recursive: true });
-  const sample = resolveDataDir({ env: {}, root });
+  const sample = await resolveDataDir({ env: {}, root });
   assert.equal(sample.mode, 'sample');
   assert.notEqual(sample.dir, path.join(root, 'sample'));
   assert.ok(fs.existsSync(path.join(sample.dir, 'todos.json')));
   fs.mkdirSync(path.join(root, 'data'));
-  assert.deepEqual(resolveDataDir({ env: {}, root }), { dir: path.join(root, 'data'), mode: 'data' });
+  assert.deepEqual(await resolveDataDir({ env: {}, root }), { dir: path.join(root, 'data'), mode: 'data' });
 });
