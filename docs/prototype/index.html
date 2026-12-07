@@ -1,0 +1,1698 @@
+<!DOCTYPE html>
+<!--
+  deskmate 화면 시안 (프로토타입). 브라우저로 이 파일을 열면 되고, 외부 자원 없이 한 파일로 동작한다.
+  표시되는 일·이슈·노트는 지어낸 예시다.
+
+  - web/, shared/, server/store.js 는 저장소의 코드를 바탕으로 하고, 아직 구현하지 않은 요구사항의 모습을 더했다.
+  - demo/ 는 서버 대신 브라우저 안에서 /api 요청에 답하는 부분이다. 저장소의 서버 코드가 아니다.
+  - 이 파일을 바로 열면 대화창은 미리 적어 둔 예시 답을 보여준다.
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>deskmate 체험판</title>
+<style>
+/* 화면 시안(docs/mockup)의 모양을 그대로 따른다. 외부 자원은 쓰지 않는다 (C-2). */
+:root{
+  color-scheme:light;
+  --bg:#f8f9fb; --surface:#ffffff; --sunk:#eef1f5; --ink:#17212d; --muted:#5a6878; --line:#dfe4ea;
+  --accent:#3f66bf; --accent-soft:#e7eefb; --on-accent:#27478c; --attn:#b8501b; --done:#1b7f55; --inhouse:#6b3fa0;
+  --sans:system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.6}
+h1,h2,h3,p,ul,ol{margin:0} ul,ol{padding:0;list-style:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+a{color:var(--accent)}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:var(--mono);font-size:12.5px}
+
+.wrap{max-width:1280px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:18px}
+.banner{background:var(--sunk);border-radius:8px;padding:9px 14px;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:space-between;align-items:center}
+.banner label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 20px}
+.top h1{font-size:21px;font-weight:700;letter-spacing:-.01em}
+.top .meta{color:var(--muted);font-size:13px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.tabs a{padding:8px 14px;text-decoration:none;color:var(--muted);font-weight:600;font-size:14px;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs a:hover{color:var(--ink)}
+.tabs a[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent)}
+
+#view{display:flex;flex-direction:column;gap:26px;min-width:0}
+.sec{display:flex;flex-direction:column;gap:10px;min-width:0}
+.sechead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sechead h2{font-size:15px;font-weight:650}
+.sechead span,.hint{font-size:12.5px;color:var(--muted)}
+.two{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:26px}
+@media (max-width:720px){.two{grid-template-columns:minmax(0,1fr)}}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card.first{background:#edf3fd;border-color:#bfd0f3}
+.row{display:flex;gap:10px;align-items:flex-start;min-width:0}
+.row .main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.title{font-weight:600;overflow-wrap:anywhere}
+.done .title{text-decoration:line-through;color:var(--muted);font-weight:400}
+.sub{font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center}
+.src{flex:none;font-size:11px;font-weight:700;letter-spacing:.03em;padding:2px 7px;border-radius:6px;margin-top:2px;background:var(--sunk);color:var(--muted)}
+.src.ims{background:#e6ecfb;color:#2046a8}.src.gh{background:#e8f3ec;color:#1b6a47}.src.own{background:#f6ecdf;color:#8a4a12}
+.due.late{color:var(--attn);font-weight:600}
+.kids{border-top:1px dashed var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px;margin-left:6px}
+.kids .row{font-size:14px}
+.act{flex:none;font-size:12.5px;font-weight:600;color:var(--accent);padding:2px 4px;white-space:nowrap}
+.act:hover{text-decoration:underline}
+.chk{flex:none;width:18px;height:18px;margin-top:3px;border-radius:5px;box-shadow:inset 0 0 0 2px var(--line);display:grid;place-items:center;font-size:12px;color:#fff}
+.done .chk{background:var(--done);box-shadow:none}
+.rank{flex:none;min-width:14px;font-size:17px;font-weight:700;line-height:1.45;color:var(--muted);text-align:right}
+.card.first .rank{color:var(--accent)}
+.more{align-self:flex-start;font-size:12.5px;font-weight:600;color:var(--muted);padding:1px 8px 1px 6px;border-radius:6px;display:flex;gap:5px;align-items:center}
+.more:hover{background:var(--sunk);color:var(--ink)}
+.more .caret{display:inline-block;transition:transform .12s ease;font-size:10px}
+.more[aria-expanded="true"] .caret{transform:rotate(90deg)}
+@media (prefers-reduced-motion:reduce){.more .caret{transition:none}}
+.why{font-size:13px;color:var(--muted)}
+.add{display:flex;gap:8px}
+.add input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.btn{padding:7px 14px;border-radius:8px;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:14px;white-space:nowrap}
+.btn.ghost{background:var(--surface);color:var(--accent);box-shadow:inset 0 0 0 1px var(--line)}
+.btn[disabled]{background:var(--sunk);color:var(--muted);cursor:not-allowed}
+.filters{display:flex;flex-wrap:wrap;gap:6px}
+.pill{padding:3px 12px;border-radius:14px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);font-size:13px;font-weight:600;color:var(--muted)}
+.pill[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);box-shadow:none}
+.tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:520px}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;font-weight:600;letter-spacing:.04em;color:var(--muted);background:var(--sunk)}
+tr:last-child td{border-bottom:0}
+.tag{font-size:11.5px;font-weight:600;padding:1px 8px;border-radius:10px;background:var(--sunk);color:var(--muted);white-space:nowrap}
+.tag.work{background:#eceff3;color:#3d4a5a}.tag.essay{background:#ece6f6;color:#5b3a94}.tag.warn{background:#fbeade;color:var(--attn)}.tag.ok{background:#e3f3eb;color:var(--done)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px}
+.big{font-size:20px;font-weight:700}
+.note-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button.card{width:100%;transition:border-color .12s ease}
+button.card:hover{border-color:var(--accent)}
+.excerpt{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.back{color:var(--accent);font-weight:600;font-size:14px;align-self:flex-start}
+.notehead{display:flex;flex-direction:column;gap:6px}
+.notehead h2{font-size:22px;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}
+.pubbar{border:1px solid #d9cdee;background:#f6f2fb;border-radius:10px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
+.pubbar .state{font-size:13.5px;color:#4a2c78}
+.md{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px 22px;display:flex;flex-direction:column;gap:10px;max-width:74ch}
+.md h3{font-size:16px;font-weight:650;margin-top:6px}
+.md ul,.md ol{display:flex;flex-direction:column;gap:3px;padding-left:22px}
+.md ul{list-style:disc}.md ol{list-style:decimal}
+.md code{font-family:var(--mono);font-size:13px;background:var(--sunk);padding:1px 5px;border-radius:4px}
+.editor{width:100%;min-height:320px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-family:var(--mono);font-size:13.5px;line-height:1.7;resize:vertical;max-width:74ch}
+@media (prefers-reduced-motion:reduce){button.card{transition:none}}
+
+
+.md h3,.md h4,.md h5,.md h6{font-size:16px;font-weight:650;margin-top:6px}
+.md h4,.md h5,.md h6{font-size:14.5px}
+.md pre{background:var(--sunk);border-radius:8px;padding:10px 12px;overflow-x:auto}
+.md pre code{background:none;padding:0}
+.md blockquote{margin:0;padding:2px 12px;border-left:3px solid var(--line);color:var(--muted)}
+.md em{font-style:italic}
+.titleinput{width:100%;max-width:74ch;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:18px;font-weight:650}
+.taginput{width:100%;max-width:74ch;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:14px}
+.field{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
+.add input[type=date]{flex:none;width:auto}
+.error{background:#fbeade;color:var(--attn);border-radius:8px;padding:9px 14px;font-size:13.5px}
+.save{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:flex-end;font-size:12.5px;color:var(--muted);margin-top:-10px}
+.save.warn{color:var(--attn)}
+.save button{font-weight:600;color:var(--accent)}
+.save button:hover{text-decoration:underline}
+.save button[disabled]{color:var(--muted);cursor:default;text-decoration:none}
+
+/* 대화창 (DP-16). 넓은 창에서는 오른쪽에 고정하고, 좁은 창에서는 화면 아래로 내린다. */
+.shell{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:22px;align-items:start}
+@media (max-width:980px){.shell{grid-template-columns:minmax(0,1fr)}}
+.chat{position:sticky;top:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;height:min(680px,calc(100vh - 24px));min-height:420px}
+@media (max-width:980px){.chat{position:static;height:560px}}
+.chathead{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:6px 8px;flex-wrap:wrap}
+.chathead h2{font-size:14px;font-weight:650}
+.chatacts{display:flex;gap:10px}
+.model{font-size:12px;font-weight:700;padding:3px 10px;border-radius:12px;background:#e6ecfb;color:#2046a8}
+.chat.inhouse .model{background:#ece6f6;color:var(--inhouse)}
+.chat.inhouse{border-color:var(--inhouse)}
+.log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:92%;padding:8px 12px;border-radius:12px;font-size:14px;overflow-wrap:anywhere;white-space:pre-line}
+.msg.me{align-self:flex-end;background:var(--accent);color:var(--on-accent);border-bottom-right-radius:4px}
+.msg.ai{align-self:flex-start;background:var(--sunk);border-bottom-left-radius:4px;white-space:normal;display:flex;flex-direction:column;gap:6px;min-width:0}
+.msg.ai h3,.msg.ai h4,.msg.ai h5,.msg.ai h6{font-size:14px;font-weight:650}
+.msg.ai ul,.msg.ai ol{display:flex;flex-direction:column;gap:2px;padding-left:20px}
+.msg.ai ul{list-style:disc}.msg.ai ol{list-style:decimal}
+.msg.ai code{font-family:var(--mono);font-size:12.5px;background:var(--surface);padding:1px 4px;border-radius:4px}
+.msg.ai pre{background:var(--surface);border-radius:8px;padding:8px 10px;overflow-x:auto;margin:0}
+.msg.ai pre code{background:none;padding:0}
+.msg.ai blockquote{margin:0;padding:1px 10px;border-left:3px solid var(--line);color:var(--muted)}
+.msg.ai .working{color:var(--muted);font-size:12.5px}
+.msg.sys{align-self:center;background:none;color:var(--muted);font-size:12.5px;text-align:center;padding:0}
+.msg.sys.warn{color:var(--attn)}
+.msg .btn{align-self:flex-start;font-size:13px;padding:5px 12px}
+.sugg{padding:0 14px 8px;display:flex;flex-wrap:wrap;gap:6px}
+.sugg button{font-size:12.5px;padding:3px 10px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line);color:var(--muted)}
+.sugg button:hover{color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.chatform{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
+.chatform input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.switch{font-size:12.5px;font-weight:600;color:var(--accent)}
+.switch:hover{text-decoration:underline}
+.switch[disabled]{color:var(--muted);cursor:default;text-decoration:none}
+
+/* 카드를 대화창으로 보내기 (FR-31) */
+/* 누른 카드만 강조한다 (FR-32). 배경색은 출처 표시와 놓는 자리 안내에 이미 쓰고 있어서, 테두리로 강조한다. 색은 올려놓았을 때의 회색을 더 진하게 한 것이고, 살짝 떠 보이게 그림자를 둔다. */
+.card[draggable="true"]{cursor:pointer}
+.card[draggable="true"]:hover{border-color:#b9c3d0}
+.card.selected,.card.selected:hover{border-color:#5a6878;box-shadow:0 0 0 1px #5a6878,0 6px 18px rgba(23,33,45,.10)}
+.card.selected .rank{color:var(--ink)}
+.card[draggable="true"]:active{cursor:grabbing}
+.chat{position:sticky}
+body.dragging-card .chat{border-color:var(--accent);border-style:dashed}
+.chat.drop{background:#edf3fd;box-shadow:0 0 0 3px #bfd0f3}
+.chat.drop .log::after{content:"여기에 놓으면 비서가 이 카드를 파악해요";align-self:center;margin-top:auto;padding:10px 14px;border-radius:10px;background:var(--accent);color:var(--on-accent);font-size:13px;font-weight:600}
+.msg.me.cardmsg{background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 1px var(--accent);display:flex;gap:8px;align-items:flex-start;white-space:normal;font-weight:600}
+.msg.me.cardmsg .src{margin-top:1px}
+
+/* 시안에만 있는 화면 (프로젝트, 주간 보고, 발행) */
+.draft{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.draft h3{font-size:14px;font-weight:650}
+.draft li{padding-left:14px;position:relative}
+.draft li::before{content:"";position:absolute;left:2px;top:.7em;width:5px;height:5px;border-radius:50%;background:var(--muted)}
+.notice{border-radius:8px;padding:10px 14px;font-size:13.5px;background:#f1ebf8;color:#4a2c78}
+.notice.mock{background:#fbf3df;color:#7a5200}
+
+/* 대화창 머리 부분: 모델을 버튼 하나로 고른다. 새 대화는 /clear 명령으로 옮겼다 (FR-33). */
+.chathead{flex-wrap:nowrap}
+.modelpick{position:relative}
+.modelbtn{display:flex;align-items:center;gap:7px;padding:4px 10px 4px 9px;border-radius:8px;font-size:12.5px;font-weight:600;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);background:var(--surface)}
+.modelbtn:hover,.modelbtn[aria-expanded="true"]{background:var(--sunk)}
+.modelbtn[disabled]{color:var(--muted);cursor:default;background:var(--surface)}
+.modelbtn .caret{font-size:10px;color:var(--muted)}
+.dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.chat.inhouse .modelbtn .dot,.menu .inhouse .dot{background:var(--inhouse)}
+.menu{position:absolute;right:0;top:calc(100% + 6px);z-index:5;width:270px;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(23,33,45,.12);display:flex;flex-direction:column;gap:2px}
+.menu[hidden]{display:none}
+.menu button{display:flex;align-items:flex-start;gap:9px;padding:8px 10px;border-radius:7px;width:100%}
+.menu button:hover{background:var(--sunk)}
+.menu .dot{margin-top:7px}
+.mtext{flex:1;min-width:0;display:flex;flex-direction:column}
+.mname{font-size:13px;font-weight:600}
+.mdesc{font-size:12px;color:var(--muted)}
+.check{flex:none;width:14px;font-size:12px;color:var(--ink);margin-top:2px}
+.slash{margin:0 14px 6px;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:0 4px 14px rgba(23,33,45,.08);display:flex;flex-direction:column;gap:2px}
+.slash[hidden]{display:none}
+.slash button{display:flex;align-items:baseline;gap:10px;padding:6px 10px;border-radius:7px;width:100%}
+.slash button:hover{background:var(--sunk)}
+.slash .mono{font-weight:600}
+
+/* 파란색을 연하게 쓴다. 채워서 칠하던 곳(버튼, 고른 조건, 내 말풍선, 놓는 자리 안내)은 옅은 바탕에 짙은 글자로 바꾸고,
+   글자와 선에 쓰는 파란색도 채도를 낮췄다. */
+.btn,.pill[aria-pressed="true"],.msg.me,.chat.drop .log::after{background:var(--accent-soft);color:var(--on-accent)}
+.btn:hover{background:#dbe5f8}
+.btn[disabled],.btn[disabled]:hover{background:var(--sunk);color:var(--muted)}
+.btn.ghost,.btn.ghost:hover{background:var(--surface);color:var(--accent)}
+.msg.me.cardmsg{background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 1px #b9c3d0}
+button.card:hover{border-color:#b9c3d0}
+.chat.drop{background:#f3f6fd;box-shadow:0 0 0 3px #dbe5f8}
+</style>
+<script>window.process = { pid: 1, env: {} };</script>
+</head>
+<body>
+<div class="wrap">
+  <div class="banner">체험판이에요. 지어낸 샘플 데이터로 이 브라우저 안에서만 동작하고, 새로 고치면 처음으로 돌아가요. 대화창은 Claude Code 대신 이 페이지가 Claude 에게 직접 물어요.</div>
+  <div class="banner" id="banner" hidden></div>
+  <header class="top">
+    <h1>deskmate</h1>
+    <span class="meta" id="meta"></span>
+  </header>
+  <div class="save" id="save" hidden></div>
+  <nav class="tabs" id="tabs" aria-label="화면"></nav>
+  <div class="error" id="error" role="alert" hidden></div>
+  <div class="shell">
+    <main id="view"></main>
+    <aside class="chat" id="chat" aria-label="대화창">
+      <div class="chathead">
+        <h2>비서</h2>
+        <div class="modelpick">
+          <button type="button" class="modelbtn" id="modelbtn" aria-haspopup="menu" aria-expanded="false" aria-label="대화할 모델 고르기"><span class="dot" aria-hidden="true"></span><span id="model"></span><span class="caret" aria-hidden="true">▾</span></button>
+          <div class="menu" id="modelmenu" role="menu" hidden></div>
+        </div>
+      </div>
+      <div class="log" id="log" aria-live="polite"></div>
+      <div class="slash" id="slash" role="listbox" aria-label="쓸 수 있는 명령" hidden></div>
+      <form class="chatform" id="chatform">
+        <input id="chatinput" placeholder="질문하거나 지시해 보세요 · / 로 명령" aria-label="메시지" autocomplete="off">
+        <button class="btn" type="submit" id="chatsend">보내기</button>
+      </form>
+    </aside>
+  </div>
+</div>
+<script type="text/plain" data-module="demo/sample.js">
+// sample/ 폴더의 지어낸 데이터.
+export default {
+ "collected/github.json": "{\n  \"fetchedAt\": \"2026-12-07T08:52:00+09:00\",\n  \"items\": [\n    { \"ref\": \"example/build-tools#42\", \"kind\": \"PR\", \"title\": \"PLAT-101 캐시 키에 브랜치 이름 포함\", \"state\": \"리뷰 요청\", \"url\": \"https://github.com/example/build-tools/pull/42\" },\n    { \"ref\": \"example/night-log#17\", \"kind\": \"이슈\", \"title\": \"알림 중복 재현 절차 정리\", \"body\": \"QA-342 의 재현 절차를 정리한다.\", \"state\": \"나에게 배정\", \"url\": \"https://github.com/example/night-log/issues/17\" },\n    { \"ref\": \"example/test-map#8\", \"kind\": \"PR\", \"title\": \"관계 조회 화면 정렬 수정\", \"state\": \"리뷰 요청\", \"url\": \"https://github.com/example/test-map/pull/8\" },\n    { \"ref\": \"example/test-map#11\", \"kind\": \"이슈\", \"title\": \"UTF-8 이 아닌 파일 이름 처리\", \"state\": \"나에게 배정\", \"url\": \"https://github.com/example/test-map/issues/11\" }\n  ]\n}\n",
+ "collected/ims.json": "{\n  \"fetchedAt\": \"2026-12-07T02:10:00+09:00\",\n  \"items\": [\n    { \"key\": \"PLAT-118\", \"title\": \"회귀 테스트 결과 리포트 양식 개편\", \"status\": \"할 일\", \"due\": \"2026-12-04\", \"role\": \"추가 담당자\", \"url\": \"https://ims.example.com/browse/PLAT-118\" },\n    { \"key\": \"PLAT-101\", \"title\": \"배포 파이프라인 캐시 무효화 오류\", \"status\": \"진행 중\", \"due\": \"2026-12-07\", \"role\": \"담당자\", \"url\": \"https://ims.example.com/browse/PLAT-101\" },\n    { \"key\": \"QA-342\", \"title\": \"야간 빌드 실패 알림 중복 발송\", \"status\": \"검토 중\", \"due\": \"2026-12-11\", \"role\": \"담당자\", \"url\": \"https://ims.example.com/browse/QA-342\" },\n    { \"key\": \"PLAT-97\", \"title\": \"로그 수집 에이전트 버전 올리기\", \"status\": \"할 일\", \"due\": null, \"role\": \"추가 담당자\", \"url\": \"https://ims.example.com/browse/PLAT-97\" },\n    { \"key\": \"DOC-55\", \"title\": \"온보딩 문서 3분기 개정\", \"status\": \"완료\", \"due\": \"2026-12-01\", \"role\": \"담당자\", \"url\": \"https://ims.example.com/browse/DOC-55\" }\n  ]\n}\n",
+ "config.json": "{\n  \"ims\": { \"doneStatuses\": [\"완료\"] },\n  \"github\": { \"repos\": [\"example/build-tools\", \"example/test-map\", \"example/night-log\"] }\n}\n",
+ "history.jsonl": "{\"at\":\"2026-12-01T18:00:00+09:00\",\"type\":\"ims.status\",\"key\":\"DOC-55\",\"from\":\"진행 중\",\"to\":\"완료\"}\n{\"at\":\"2026-12-03T02:10:00+09:00\",\"type\":\"ims.status\",\"key\":\"PLAT-101\",\"from\":\"할 일\",\"to\":\"진행 중\"}\n{\"at\":\"2026-12-03T16:20:00+09:00\",\"type\":\"todo.done\",\"id\":\"t5\",\"title\":\"PLAT-118 기존 양식 모으기\"}\n",
+ "notes/essay/requirements-first.md": "---\ntitle: 요구사항을 먼저 쓰는 습관\ntags: 방법\npinned: false\nupdated: 2026-11-28\n---\n\n만들기 전에 글로 적으면 느려 보인다. 하지만 *되돌리는 비용*까지 세면 그렇지 않다.\n\n## 적어 두는 것\n\n1. 무엇을 만드는가\n2. 무엇을 만들지 않는가\n3. 아직 모르는 것\n",
+ "notes/essay/test-gap.md": "---\ntitle: 테스트 공백은 왜 늦게 보이는가\ntags: 검증\npinned: false\nupdated: 2026-12-05\n---\n\n기능과 테스트의 관계는 대개 사람의 기억 속에만 있다. 그래서 공백은 **장애가 난 뒤에야** 보인다.\n\n## 관계를 적어 두면 달라지는 것\n\n- 새 기능이 들어올 때 빈칸이 먼저 보인다.\n- 테스트를 지울 때 무엇이 함께 사라지는지 안다.\n\n## 아직 답하지 못한 것\n\n관계를 적는 비용을 누가, 언제 치르는가.\n",
+ "notes/essay/why-build.md": "---\ntitle: 업무 비서를 직접 만드는 이유\ntags: 도구\npinned: false\nupdated: 2026-12-04\n---\n\n기존의 할 일 앱과 노트 앱은 각자 잘 만들어져 있다. 문제는 **서로 엮이지 않는다**는 점이다.\n\n- 이슈는 이슈 도구에 있고\n- 생각은 노트에 있고\n- 오늘 할 일은 머릿속에 있다\n\n이 셋을 한 화면에 놓는 것이 목표다.\n",
+ "notes/work/meeting-12w1.md": "---\ntitle: 12월 1주 회의 메모\ntags: 회의\npinned: false\nupdated: 2026-12-02\n---\n\n## 정한 것\n\n- 리포트 양식 개편은 이번 달 안에 초안을 낸다.\n- 야간 빌드 알림은 중복 원인을 먼저 찾는다.\n\n## 내가 맡은 것\n\n1. 기존 양식 모으기\n2. 알림 중복 재현 절차 정리\n",
+ "notes/work/plat-101-cache.md": "---\ntitle: PLAT-101 원인 추적 메모\ntags: 배포, 캐시\npinned: true\nupdated: 2026-12-06\n---\n\n## 지금까지 확인한 것\n\n- 캐시 키에 **브랜치 이름**이 빠져 있어서 다른 브랜치의 결과물을 가져온다.\n- `main` 에서만 재현되지 않는 이유는 키가 우연히 같기 때문이다.\n\n## 다음에 볼 것\n\n1. 키를 만드는 스크립트의 입력값\n2. 무효화 시점이 배포 전인지 후인지\n\n> 재현 로그는 오늘 안에 이슈에 첨부한다.\n",
+ "priority.json": "{\n  \"date\": \"2026-12-07\",\n  \"order\": [\n    { \"id\": \"PLAT-118\", \"why\": \"완료 기한이 3일 지났고 상태가 아직 '할 일'이에요.\" },\n    { \"id\": \"PLAT-101\", \"why\": \"오늘이 완료 기한이고, 연결된 PR 이 리뷰를 기다리고 있어요.\" },\n    { \"id\": \"own-t3\", \"why\": \"오늘까지 확인하기로 적어 둔 일이에요.\" },\n    { \"id\": \"example/test-map#8\", \"why\": \"직접 '오늘 집중'으로 올린 일이에요.\" }\n  ]\n}\n",
+ "todos.json": "{\n  \"todos\": [\n    { \"id\": \"t1\", \"title\": \"PLAT-101 재현 로그 첨부\", \"due\": \"2026-12-07\", \"done\": false, \"createdAt\": \"2026-12-05T09:10:00+09:00\" },\n    { \"id\": \"t2\", \"title\": \"example/test-map#8 리뷰 의견 정리\", \"due\": null, \"done\": false, \"createdAt\": \"2026-12-05T14:00:00+09:00\" },\n    { \"id\": \"t3\", \"title\": \"주간 보고 초안 확인\", \"due\": \"2026-12-07\", \"done\": false, \"createdAt\": \"2026-12-04T17:30:00+09:00\" },\n    { \"id\": \"t4\", \"title\": \"회의실 예약\", \"due\": null, \"done\": false, \"createdAt\": \"2026-12-06T10:00:00+09:00\" },\n    { \"id\": \"t5\", \"title\": \"PLAT-118 기존 양식 모으기\", \"due\": \"2026-12-03\", \"done\": true, \"createdAt\": \"2026-12-01T09:00:00+09:00\", \"doneAt\": \"2026-12-03T16:20:00+09:00\" }\n  ],\n  \"focus\": { \"example/test-map#8\": true }\n}\n"
+};
+</script>
+<script type="text/plain" data-module="demo/fs.js">
+// 브라우저 안에서만 쓰는 메모리 파일 저장소. node:fs 대신 끼운다.
+import sample from './sample.js';
+export const files = new Map(Object.entries(sample).map(([k, v]) => [`/data/${k}`, v]));
+const enoent = (p) => Object.assign(new Error(`ENOENT: ${p}`), { code: 'ENOENT' });
+const fs = {
+  readFileSync(p) { if (!files.has(p)) throw enoent(p); return files.get(p); },
+  writeFileSync(p, text) { files.set(p, String(text)); },
+  appendFileSync(p, text) { files.set(p, (files.get(p) || '') + text); },
+  renameSync(a, b) { if (!files.has(a)) throw enoent(a); files.set(b, files.get(a)); files.delete(a); },
+  mkdirSync() {},
+  existsSync(p) { return files.has(p) || [...files.keys()].some((k) => k.startsWith(`${p}/`)); },
+  readdirSync(p) { return [...new Set([...files.keys()].filter((k) => k.startsWith(`${p}/`)).map((k) => k.slice(p.length + 1).split('/')[0]))]; },
+};
+export default fs;
+</script>
+<script type="text/plain" data-module="demo/path.js">
+const norm = (p) => p.replace(/\/+/g, '/');
+export default {
+  join: (...parts) => norm(parts.join('/')),
+  dirname: (p) => p.slice(0, p.lastIndexOf('/')) || '/',
+  relative: (from, to) => (to.startsWith(`${from}/`) ? to.slice(from.length + 1) : to),
+};
+</script>
+<script type="text/plain" data-module="demo/child_process.js">
+export const spawn = () => { throw new Error('브라우저에서는 실행할 수 없어요.'); };
+</script>
+<script type="text/plain" data-module="server/store.js">
+// data/ 폴더의 파일을 읽고 쓴다 (DP-6).
+// 할 일은 todos.json, 노트는 notes/<종류>/<id>.md, 이력은 history.jsonl 에 둔다.
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+const NOTE_TYPES = ['work', 'essay'];
+
+export class StoreError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+function readJson(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+  catch (err) { if (err.code === 'ENOENT') return fallback; throw err; }
+}
+
+// 쓰는 도중에 꺼져도 파일이 반쯤 쓰인 채로 남지 않도록, 옆에 쓰고 나서 이름을 바꾼다.
+function writeFile(file, text) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.tmp-${process.pid}`;
+  fs.writeFileSync(tmp, text);
+  fs.renameSync(tmp, file);
+}
+
+function newId(prefix) {
+  return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+}
+
+function isDate(value) { return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value); }
+
+export function parseNote(text) {
+  const meta = {};
+  let body = text;
+  const m = text.match(/^---\n([\s\S]*?)\n---\n?/);
+  if (m) {
+    body = text.slice(m[0].length);
+    for (const line of m[1].split('\n')) {
+      const i = line.indexOf(':');
+      if (i > 0) meta[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+    }
+  }
+  return {
+    title: meta.title || '제목 없음',
+    tags: meta.tags ? meta.tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
+    pinned: meta.pinned === 'true',
+    updated: meta.updated || '',
+    // 파일 끝의 줄바꿈은 저장 형식에 속하므로 본문에서는 뺀다.
+    body: body.replace(/^\n+/, '').replace(/\s+$/, ''),
+  };
+}
+
+export function serializeNote(note) {
+  const oneLine = (s) => String(s).replace(/[\r\n]+/g, ' ').trim();
+  return [
+    '---',
+    `title: ${oneLine(note.title)}`,
+    `tags: ${note.tags.map((t) => oneLine(t).replace(/,/g, ' ')).join(', ')}`,
+    `pinned: ${note.pinned ? 'true' : 'false'}`,
+    `updated: ${note.updated}`,
+    '---',
+    '',
+    note.body.replace(/\r\n?/g, '\n').replace(/\s+$/, ''),
+    '',
+  ].join('\n');
+}
+
+export class Store {
+  constructor(dir, { now = () => new Date() } = {}) {
+    this.dir = dir;
+    this.now = now;
+  }
+
+  today() {
+    if (process.env.DESKMATE_TODAY) return process.env.DESKMATE_TODAY;
+    const d = this.now();
+    const z = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+  }
+
+  file(...parts) { return path.join(this.dir, ...parts); }
+
+  // ── 읽기 ─────────────────────────────────────────────
+  config() { return readJson(this.file('config.json'), {}); }
+  collected(name) { return readJson(this.file('collected', `${name}.json`), { fetchedAt: null, items: [] }); }
+  priority() { return readJson(this.file('priority.json'), { date: null, order: [] }); }
+  todosFile() {
+    const data = readJson(this.file('todos.json'), {});
+    return { todos: data.todos || [], focus: data.focus || {} };
+  }
+
+  notes() {
+    const list = [];
+    for (const type of NOTE_TYPES) {
+      const dir = this.file('notes', type);
+      if (!fs.existsSync(dir)) continue;
+      for (const name of fs.readdirSync(dir)) {
+        if (!name.endsWith('.md')) continue;
+        const note = parseNote(fs.readFileSync(path.join(dir, name), 'utf8'));
+        list.push({ id: name.slice(0, -3), type, ...note });
+      }
+    }
+    return list;
+  }
+
+  // ── 할 일 (FR-4, FR-8, FR-9) ─────────────────────────
+  addTodo({ title, due = null }) {
+    const clean = String(title || '').trim();
+    if (!clean) throw new StoreError(400, '할 일의 제목이 비어 있어요.');
+    if (due !== null && !isDate(due)) throw new StoreError(400, '마감일은 YYYY-MM-DD 형식이어야 해요.');
+    const data = this.todosFile();
+    const todo = { id: newId('t'), title: clean, due, done: false, createdAt: this.now().toISOString() };
+    data.todos.push(todo);
+    writeFile(this.file('todos.json'), `${JSON.stringify(data, null, 2)}\n`);
+    return todo;
+  }
+
+  updateTodo(id, patch) {
+    const data = this.todosFile();
+    const todo = data.todos.find((t) => t.id === id);
+    if (!todo) throw new StoreError(404, '그 할 일을 찾지 못했어요.');
+    if ('title' in patch) {
+      const clean = String(patch.title || '').trim();
+      if (!clean) throw new StoreError(400, '할 일의 제목이 비어 있어요.');
+      todo.title = clean;
+    }
+    if ('due' in patch) {
+      if (patch.due !== null && !isDate(patch.due)) throw new StoreError(400, '마감일은 YYYY-MM-DD 형식이어야 해요.');
+      todo.due = patch.due;
+    }
+    if ('done' in patch) {
+      const done = Boolean(patch.done);
+      if (done !== todo.done) {
+        todo.done = done;
+        if (done) todo.doneAt = this.now().toISOString(); else delete todo.doneAt;
+        // 경과를 묻는 질문에 답할 수 있도록 완료와 완료 취소를 이력에 남긴다 (FR-25).
+        this.appendHistory({ type: done ? 'todo.done' : 'todo.reopened', id: todo.id, title: todo.title });
+      }
+    }
+    writeFile(this.file('todos.json'), `${JSON.stringify(data, null, 2)}\n`);
+    return todo;
+  }
+
+  deleteTodo(id) {
+    const data = this.todosFile();
+    const before = data.todos.length;
+    data.todos = data.todos.filter((t) => t.id !== id);
+    if (data.todos.length === before) throw new StoreError(404, '그 할 일을 찾지 못했어요.');
+    delete data.focus[`own-${id}`];
+    writeFile(this.file('todos.json'), `${JSON.stringify(data, null, 2)}\n`);
+  }
+
+  /** pinned: true 는 직접 올림, false 는 직접 내림, null 은 규칙에 맡김 (FR-3). */
+  setFocus(cardId, pinned) {
+    if (![true, false, null].includes(pinned)) throw new StoreError(400, 'pinned 는 true, false, null 중 하나여야 해요.');
+    const data = this.todosFile();
+    if (pinned === null) delete data.focus[cardId]; else data.focus[cardId] = pinned;
+    writeFile(this.file('todos.json'), `${JSON.stringify(data, null, 2)}\n`);
+    return data.focus;
+  }
+
+  appendHistory(event) {
+    const line = JSON.stringify({ at: this.now().toISOString(), ...event });
+    fs.mkdirSync(this.dir, { recursive: true });
+    fs.appendFileSync(this.file('history.jsonl'), `${line}\n`);
+  }
+
+  // ── 노트 (FR-13, FR-14, FR-15) ───────────────────────
+  notePath(type, id) {
+    if (!NOTE_TYPES.includes(type)) throw new StoreError(400, '노트의 종류는 work 또는 essay 여야 해요.');
+    if (!/^[a-z0-9-]+$/i.test(id)) throw new StoreError(400, '노트 ID 가 올바르지 않아요.');
+    return this.file('notes', type, `${id}.md`);
+  }
+
+  // 종류는 만들 때 정하고, 그 뒤로는 바꾸는 방법을 두지 않는다 (FR-15).
+  addNote({ type, title }) {
+    const id = newId('n');
+    const note = { title: String(title || '').trim() || (type === 'work' ? '새 업무 노트' : '새 고찰'), tags: [], pinned: false, updated: this.today(), body: '' };
+    writeFile(this.notePath(type, id), serializeNote(note));
+    return { id, type, ...note };
+  }
+
+  updateNote(type, id, patch) {
+    const file = this.notePath(type, id);
+    if (!fs.existsSync(file)) throw new StoreError(404, '그 노트를 찾지 못했어요.');
+    const note = parseNote(fs.readFileSync(file, 'utf8'));
+    if ('title' in patch) note.title = String(patch.title || '').trim() || note.title;
+    if ('tags' in patch) {
+      if (!Array.isArray(patch.tags)) throw new StoreError(400, 'tags 는 배열이어야 해요.');
+      note.tags = patch.tags.map((t) => String(t).trim().replace(/^#/, '')).filter(Boolean);
+    }
+    if ('pinned' in patch) note.pinned = Boolean(patch.pinned);
+    if ('body' in patch) note.body = String(patch.body).replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+    // 고정만 바꾼 것은 내용을 고친 것이 아니므로 고친 날짜를 그대로 둔다.
+    if ('title' in patch || 'tags' in patch || 'body' in patch) note.updated = this.today();
+    writeFile(file, serializeNote(note));
+    return { id, type, ...note };
+  }
+
+  // ── 화면에 한 번에 내려주는 상태 ─────────────────────
+  state(mode) {
+    const config = this.config();
+    const ims = this.collected('ims');
+    const github = this.collected('github');
+    const { todos, focus } = this.todosFile();
+    const priority = this.priority();
+    return {
+      mode,
+      today: this.today(),
+      doneStatuses: config.ims?.doneStatuses || undefined,
+      sync: { ims: ims.fetchedAt, github: github.fetchedAt },
+      ims: ims.items || [],
+      github: github.items || [],
+      todos,
+      focus,
+      // 다른 날에 정한 순서는 쓰지 않는다 (DP-13).
+      priority: priority.date === this.today() ? priority.order || [] : [],
+      notes: this.notes(),
+    };
+  }
+}
+</script>
+<script type="text/plain" data-module="server/chat.js">
+// 대화창 뒤에서 Claude Code 를 헤드리스로 실행한다 (DP-10, DP-11).
+// 메시지마다 프로세스를 하나 띄우고, 세션 ID 로 이전 대화를 이어 간다.
+
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+
+/** Claude 가 "이 지시는 사내 모델로 넘겨야 한다"고 알릴 때 답에 넣는 표시 (DP-11). */
+export const HANDOFF_MARK = '[[사내 모델로]]';
+
+// 이 낱말이 들어간 메시지는 Claude 에게 보내지 않고 사내 모델로 바꾸라고 안내한다 (DP-11 의 첫 단계).
+const INHOUSE_WORDS = /(?<![a-z])(ims|jira)(?![a-z])|confluence|컨플루언스|주간\s*보고/i;
+export const needsInhouse = (text) => INHOUSE_WORDS.test(text);
+
+// 파일 읽기와, notes/ · todos.json 에 대한 쓰기만 허용한다. 명령 실행과 네트워크 도구는 목록에 없다 (DP-10).
+// 읽기는 따로 허용하지 않는다. dontAsk 모드에서는 작업 폴더 안의 읽기만 통과하고, 폴더 밖의 읽기는 거절된다.
+// 읽기 도구를 이름만으로 허용하면 폴더 밖의 파일까지 읽을 수 있게 된다.
+const TOOLS = 'Read,Glob,Grep,Edit,Write';
+const ALLOWED = ['Edit(notes/**)', 'Edit(todos.json)'];
+const WRITE_TOOLS = new Set(['Edit', 'Write']);
+
+const pad = (n) => String(n).padStart(2, '0');
+/** 이 PC 의 시간대를 붙인 시각. 예: 2026-12-07T09:05+09:00 */
+function stamp(d) {
+  const off = -d.getTimezoneOffset();
+  const zone = `${off < 0 ? '-' : '+'}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}${zone}`;
+}
+const rules = (now) => [
+  '당신은 deskmate 라는 개인 업무 화면의 대화창에서 답하는 비서예요.',
+  '작업 폴더에는 직접 적은 할 일(todos.json), 노트(notes/), 수집한 이슈 목록(collected/), 이력(history.jsonl), 그날의 우선순위(priority.json)가 있어요. 이 자료를 읽고 그것을 근거로 답해요.',
+  '고칠 수 있는 것은 notes/ 아래의 파일과 todos.json 뿐이에요. 파일의 기존 형식을 그대로 지켜요.',
+  '우선순위를 묻는 질문에는 priority.json 과 수집한 항목을 먼저 보여주는 것으로 답을 시작해요.',
+  '경과를 묻는 질문에는 history.jsonl 에 남은 사건으로 답해요. 이슈의 본문과 댓글은 수집하지 않아서 알 수 없다고 말해요.',
+  `IMS 나 Confluence 를 직접 다뤄야 하는 지시(이슈의 본문·댓글 읽기, 새 이슈 만들기, 주간 보고 쓰기 등)는 처리하지 말고, 답 전체를 ${HANDOFF_MARK} 한 줄로만 해요. 작업 폴더에 있는 키·제목·상태·기한·이력으로 답할 수 있는 질문은 그대로 답해요.`,
+  '답은 한국어로 짧게 해요.',
+  // 할 일을 추가할 때 만든 시각을 적을 수 있게 알려 준다. 세션을 처음 열 때의 시각이라서, 이어 가는 대화에서는 그때의 값이 남는다.
+  `이 대화를 시작한 시각은 ${stamp(now)} 이에요.`,
+].join('\n');
+
+export function claudeArgs(sessionId, now = new Date()) {
+  const args = [
+    '--print', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+    '--permission-mode', 'dontAsk', '--strict-mcp-config',
+    '--tools', TOOLS,
+    '--append-system-prompt', rules(now),
+  ];
+  if (sessionId) args.push('--resume', sessionId);
+  // 여러 값을 받는 옵션이라서 맨 뒤에 둔다. 메시지는 인자가 아니라 표준 입력으로 넘긴다.
+  args.push('--allowedTools', ...ALLOWED);
+  return args;
+}
+
+/** 표시가 여러 조각에 걸쳐 와도 화면에 새지 않도록, 표시의 앞부분일 수 있는 꼬리는 잠깐 붙들어 둔다. */
+function markFilter(mark, emit) {
+  let held = '';
+  let found = false;
+  return {
+    push(chunk) {
+      held += chunk;
+      for (let i = held.indexOf(mark); i >= 0; i = held.indexOf(mark)) { found = true; held = held.slice(0, i) + held.slice(i + mark.length); }
+      let keep = 0;
+      for (let n = Math.min(mark.length - 1, held.length); n > 0; n -= 1) if (mark.startsWith(held.slice(-n))) { keep = n; break; }
+      const out = held.slice(0, held.length - keep);
+      held = held.slice(held.length - keep);
+      if (out) emit(out);
+    },
+    end() { if (held) emit(held); held = ''; return found; },
+  };
+}
+
+export class ChatError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+export class ClaudeChat {
+  /**
+   * @param {object} o
+   * @param {string} o.cwd 작업 폴더. data/ 이거나, 샘플로 동작할 때는 그 사본이다.
+   * @param {string} [o.command] Claude Code 실행 파일. 기본은 PATH 의 `claude`.
+   * @param {string[]} [o.baseArgs] 테스트에서 가짜 실행 파일을 node 로 띄울 때 앞에 붙이는 인자.
+   */
+  constructor({ cwd, command = process.env.DESKMATE_CLAUDE || 'claude', baseArgs = [], env = process.env }) {
+    this.cwd = cwd;
+    this.command = command;
+    this.baseArgs = baseArgs;
+    this.env = env;
+    this.sessionId = null;
+    this.busy = false;
+  }
+
+  /** 새 대화를 시작한다. 이전 세션의 기록은 Claude Code 쪽에 남지만 더 이어 가지 않는다. */
+  reset() { this.sessionId = null; }
+
+  /**
+   * 메시지 하나를 보내고, 답을 받는 대로 emit 으로 흘려보낸다.
+   * emit 하는 것: {type:'text',text} · {type:'tool',name,target} · {type:'handoff'} · {type:'error',message}
+   * @returns {Promise<{changed:boolean, ok:boolean}>} changed 는 파일을 고치는 도구를 썼는지.
+   */
+  send(text, emit, signal) {
+    if (this.busy) throw new ChatError(409, '앞의 메시지에 답하는 중이에요.');
+    this.busy = true;
+    return new Promise((resolve) => {
+      let changed = false;
+      let failed = false;
+      let gotResult = false;
+      let sawDelta = false;
+      let wroteText = false;
+      let stderr = '';
+      let buffer = '';
+      const filter = markFilter(HANDOFF_MARK, (t) => { wroteText = true; emit({ type: 'text', text: t }); });
+      const fail = (message) => { if (!failed) { failed = true; emit({ type: 'error', message }); } };
+      let finished = false;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        this.busy = false;
+        if (filter.end()) emit({ type: 'handoff' });
+        resolve({ changed, ok: !failed });
+      };
+
+      let child;
+      try {
+        child = spawn(this.command, [...this.baseArgs, ...claudeArgs(this.sessionId)], { cwd: this.cwd, env: this.env, stdio: ['pipe', 'pipe', 'pipe'], signal });
+      } catch (err) {
+        fail(`Claude Code 를 실행하지 못했어요. ${err.message}`);
+        return finish();
+      }
+
+      const onEvent = (ev) => {
+        if (ev.session_id && (ev.type === 'system' || ev.type === 'result')) this.sessionId = ev.session_id;
+        if (ev.type === 'stream_event') {
+          const e = ev.event || {};
+          // 도구를 쓴 뒤에 이어지는 글은 문단을 나눠서 붙인다.
+          if (e.type === 'content_block_start' && e.content_block?.type === 'text' && wroteText) filter.push('\n\n');
+          if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta') { sawDelta = true; filter.push(e.delta.text); }
+        } else if (ev.type === 'assistant') {
+          for (const block of ev.message?.content || []) {
+            if (block.type === 'tool_use') {
+              if (WRITE_TOOLS.has(block.name)) changed = true;
+              const file = block.input?.file_path;
+              emit({ type: 'tool', name: block.name, target: file ? path.relative(this.cwd, file) || file : block.input?.pattern || '' });
+            } else if (block.type === 'text' && !sawDelta) {
+              // 조각으로 받지 못한 경우에만 완성된 글을 쓴다.
+              if (wroteText) filter.push('\n\n');
+              filter.push(block.text);
+            }
+          }
+          sawDelta = false;
+        } else if (ev.type === 'result') {
+          gotResult = true;
+          if (ev.is_error || ev.subtype !== 'success') fail(`Claude Code 가 답을 끝내지 못했어요. ${typeof ev.result === 'string' ? ev.result : ev.subtype || ''}`.trim());
+        }
+      };
+
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', (chunk) => {
+        buffer += chunk;
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          let ev;
+          try { ev = JSON.parse(line); } catch { continue; }
+          onEvent(ev);
+        }
+      });
+      child.stderr.setEncoding('utf8');
+      child.stderr.on('data', (chunk) => { stderr = (stderr + chunk).slice(-2000); });
+      child.on('error', (err) => {
+        if (err.name === 'AbortError') fail('답을 받다가 멈췄어요.');
+        else if (err.code === 'ENOENT') fail('Claude Code 를 찾지 못했어요. 설치되어 있는지, `claude` 명령이 PATH 에 있는지 확인해 주세요.');
+        else fail(`Claude Code 를 실행하지 못했어요. ${err.message}`);
+        // 실행 자체가 안 된 경우에는 close 가 오지 않을 수 있다.
+        if (child.pid === undefined) finish();
+      });
+      child.on('close', (code) => {
+        if (!gotResult && !failed) fail(`Claude Code 가 답 없이 끝났어요 (종료 코드 ${code}). ${stderr.trim().split('\n').pop() || ''}`.trim());
+        finish();
+      });
+      child.stdin.on('error', () => {});
+      child.stdin.end(text);
+    });
+  }
+}
+</script>
+<script type="text/plain" data-module="shared/rules.js">
+// 화면과 서버가 함께 쓰는 규칙: 엮기(FR-7, DP-14)와 "오늘 집중" 판정(FR-2, FR-3, DP-13).
+// 브라우저와 Node 양쪽에서 그대로 불러 쓰므로 다른 모듈에 기대지 않는다.
+
+const KEY = /\b[A-Z][A-Z0-9]+-\d+\b/g;
+const REF = /[\w.-]+\/[\w.-]+#\d+/g;
+const DEFAULT_DONE = ['완료', 'Done', 'Closed', 'Resolved'];
+
+function firstKnown(text, pattern, known) {
+  for (const m of String(text || '').matchAll(pattern)) {
+    if (known.has(m[0])) return m[0];
+  }
+  return null;
+}
+
+/**
+ * 세 출처를 카드 목록으로 엮는다. 제목에 적힌 키가 수집한 목록에 실제로 있을 때만 붙인다.
+ * @returns {Array<{id:string, src:'ims'|'gh'|'own', item:object, kids:Array}>}
+ */
+export function buildCards({ ims = [], github = [], todos = [] }) {
+  const list = [];
+  const byKey = new Map();
+  const byRef = new Map();
+  for (const item of ims) {
+    const card = { id: item.key, src: 'ims', item, kids: [] };
+    byKey.set(item.key, card);
+    list.push(card);
+  }
+  for (const item of github) {
+    const card = { id: item.ref, src: 'gh', item, kids: [] };
+    byRef.set(item.ref, card);
+    const key = firstKnown(`${item.title} ${item.body || ''}`, KEY, byKey);
+    if (key) byKey.get(key).kids.push(card);
+    else list.push(card);
+  }
+  for (const item of todos) {
+    const card = { id: `own-${item.id}`, src: 'own', item, kids: [] };
+    const key = firstKnown(item.title, KEY, byKey);
+    const ref = key ? null : firstKnown(item.title, REF, byRef);
+    if (key) byKey.get(key).kids.push(card);
+    else if (ref) byRef.get(ref).kids.push(card);
+    else list.push(card);
+  }
+  return list;
+}
+
+export function isDone(card, doneStatuses = DEFAULT_DONE) {
+  if (card.src === 'ims') return doneStatuses.includes(card.item.status);
+  if (card.src === 'own') return Boolean(card.item.done);
+  return false;
+}
+
+export function dueOf(card) {
+  return card.src === 'gh' ? null : card.item.due || null;
+}
+
+export function isLate(card, today, doneStatuses) {
+  const due = dueOf(card);
+  return Boolean(due) && due < today && !isDone(card, doneStatuses);
+}
+
+/** 기한이 오늘이거나 지난 일, 직접 올린 일이 집중에 올라간다. 직접 내린 일은 빠진다. */
+export function inFocus(card, pins, today, doneStatuses) {
+  if (isDone(card, doneStatuses)) return false;
+  if (pins[card.id] === false) return false;
+  if (pins[card.id] === true) return true;
+  const due = dueOf(card);
+  return Boolean(due) && due <= today;
+}
+
+/**
+ * 집중 목록을 만든다. 카드가 통째로 올라가면 딸린 일도 함께 가고,
+ * 딸린 일만 해당하면 그 일만 올린다. 순서는 priority 가 있으면 그것을 따르고,
+ * 나머지는 기한이 빠른 순서로 뒤에 붙인다.
+ * @returns {Array<{card:object, why:string|null}>}
+ */
+export function focusEntries(cards, pins, today, priority = [], doneStatuses) {
+  const found = [];
+  const visit = (card) => {
+    if (inFocus(card, pins, today, doneStatuses)) found.push(card);
+    else card.kids.forEach(visit);
+  };
+  cards.forEach(visit);
+
+  const entries = [];
+  for (const p of priority) {
+    const card = found.find((c) => c.id === p.id);
+    if (card && !entries.some((e) => e.card === card)) entries.push({ card, why: p.why || null });
+  }
+  const rest = found
+    .filter((c) => !entries.some((e) => e.card === c))
+    .sort((a, b) => (dueOf(a) || '9999') .localeCompare(dueOf(b) || '9999'));
+  for (const card of rest) entries.push({ card, why: null });
+  return entries;
+}
+
+/** 집중에 올라가지 않은, 열려 있는 최상위 카드. */
+export function openCards(cards, pins, today, doneStatuses) {
+  return cards.filter((c) => !isDone(c, doneStatuses) && !inFocus(c, pins, today, doneStatuses));
+}
+</script>
+<script type="text/plain" data-module="shared/markdown.js">
+// 마크다운을 정해진 범위만 HTML 로 바꾼다 (FR-14, DP-15).
+// 표시하는 것: 제목, 목록, 굵게, 기울임, 인라인 코드, 코드 블록, 링크, 인용.
+// 그 밖의 문법과 HTML 은 실행하지 않고 글자 그대로 보여준다.
+
+export function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function inline(text) {
+  // 코드 조각을 먼저 떼어 내서 그 안의 기호가 서식으로 바뀌지 않게 한다.
+  const parts = String(text).split(/(`[^`]+`)/);
+  return parts
+    .map((part) => {
+      if (/^`[^`]+`$/.test(part)) return `<code>${escapeHtml(part.slice(1, -1))}</code>`;
+      let out = escapeHtml(part);
+      out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+      out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      out = out.replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
+      return out;
+    })
+    .join('');
+}
+
+export function renderMarkdown(source) {
+  const lines = String(source || '').replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  let list = null; // 'ul' | 'ol'
+  let para = [];
+  let quote = [];
+
+  const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  const closePara = () => { if (para.length) { out.push(`<p>${para.map(inline).join('<br>')}</p>`); para = []; } };
+  const closeQuote = () => { if (quote.length) { out.push(`<blockquote>${quote.map(inline).join('<br>')}</blockquote>`); quote = []; } };
+  const closeAll = () => { closeList(); closePara(); closeQuote(); };
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^```/.test(line)) {
+      closeAll();
+      const code = [];
+      i += 1;
+      while (i < lines.length && !/^```/.test(lines[i])) { code.push(lines[i]); i += 1; }
+      out.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`);
+      continue;
+    }
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    const ul = line.match(/^\s*[-*]\s+(.*)$/);
+    const ol = line.match(/^\s*\d+\.\s+(.*)$/);
+    const bq = line.match(/^>\s?(.*)$/);
+    if (heading) {
+      closeAll();
+      const level = Math.min(heading[1].length + 2, 6); // 노트 제목이 h2 라서 본문 제목은 h3 부터 쓴다.
+      out.push(`<h${level}>${inline(heading[2])}</h${level}>`);
+    } else if (ul || ol) {
+      closePara(); closeQuote();
+      const tag = ul ? 'ul' : 'ol';
+      if (list !== tag) { closeList(); out.push(`<${tag}>`); list = tag; }
+      out.push(`<li>${inline((ul || ol)[1])}</li>`);
+    } else if (bq) {
+      closeList(); closePara();
+      quote.push(bq[1]);
+    } else if (!line.trim()) {
+      closeAll();
+    } else {
+      closeList(); closeQuote();
+      para.push(line);
+    }
+  }
+  closeAll();
+  return out.join('\n');
+}
+
+/** 목록에 보여줄 본문 첫 줄. 제목 줄은 건너뛰고 서식 기호는 뺀다. */
+export function firstLine(source) {
+  const line = String(source || '').split('\n').find((l) => l.trim() && !/^#/.test(l) && !/^```/.test(l)) || '';
+  return line.replace(/^\s*([-*]|\d+\.|>)\s+/, '').replace(/[*`]/g, '').trim();
+}
+</script>
+<script type="text/plain" data-module="web/dom.js">
+/** 요소를 만든다. text 는 글자로, on 은 이벤트로, 나머지는 속성으로 넣는다. */
+export function h(tag, attrs, kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'text') el.textContent = String(v);
+    else if (k === 'on') for (const [e, fn] of Object.entries(v)) el.addEventListener(e, fn);
+    else el.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const c of kids || []) if (c) el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+  return el;
+}
+</script>
+<script type="text/plain" data-module="web/chat.js">
+// 대화창 (FR-22, FR-30, DP-10, DP-11, DP-16).
+// 화면을 바꿔도 내용이 남도록 #view 바깥에 있고, 대화 기록은 이 페이지의 메모리에만 둔다.
+
+import { renderMarkdown } from '/shared/markdown.js';
+import { h } from '/web/dom.js';
+
+const HANDOFF_TEXT = '이 지시는 IMS 나 Confluence 를 다뤄야 해서 지금 모델로는 처리하지 않아요. 사내 모델로 바꾸면 이어서 처리할게요.';
+const TOOL_TEXT = { Read: '읽는 중', Glob: '찾는 중', Grep: '찾는 중', Edit: '고치는 중', Write: '쓰는 중' };
+
+export function initChat({ onChanged, onModel = () => {} }) {
+  const chatEl = document.getElementById('chat');
+  const logEl = document.getElementById('log');
+  const input = document.getElementById('chatinput');
+  const sendBtn = document.getElementById('chatsend');
+  const modelBtn = document.getElementById('modelbtn');
+  const modelMenu = document.getElementById('modelmenu');
+  const slashEl = document.getElementById('slash');
+
+  // inhouse: 지금 사내 모델과 대화하는지. pending: 사내 모델로 넘기려고 붙들어 둔 지시 한 건.
+  const chat = { inhouse: false, pending: null, busy: false, stop: null, log: [] };
+
+  function drawHead() {
+    chatEl.classList.toggle('inhouse', chat.inhouse);
+    document.getElementById('model').textContent = chat.inhouse ? '사내 모델' : 'Claude Code';
+    modelBtn.disabled = chat.busy;
+    sendBtn.textContent = chat.busy ? '멈추기' : '보내기';
+  }
+
+  const toBottom = () => { logEl.scrollTop = logEl.scrollHeight; };
+
+  function add(who, text, cls) {
+    const entry = { who, text, inhouse: chat.inhouse, el: h('div', { class: `msg ${who}${cls ? ` ${cls}` : ''}`, text }) };
+    chat.log.push(entry);
+    logEl.appendChild(entry.el);
+    toBottom();
+    return entry;
+  }
+
+  function remove(entry) {
+    chat.log = chat.log.filter((m) => m !== entry);
+    entry.el.remove();
+  }
+
+  /** 비서의 답을 그린다. 답은 마크다운으로 표시하고, 원문의 HTML 은 글자로 바뀌어서 실행되지 않는다 (DP-15). */
+  function drawAnswer(entry) {
+    entry.el.innerHTML = entry.text ? renderMarkdown(entry.text) : '';
+    if (entry.working) entry.el.appendChild(h('span', { class: 'working', text: entry.working }));
+    if (entry.handoff) entry.el.appendChild(h('button', { type: 'button', class: 'btn', text: '사내 모델로 바꾸기', on: { click: () => setModel(true) } }));
+    toBottom();
+  }
+
+  function onEvent(ev, entry, payload) {
+    if (ev.type === 'text') { entry.text += ev.text; entry.working = null; }
+    else if (ev.type === 'tool') entry.working = `${ev.target ? `${ev.target} ` : ''}${TOOL_TEXT[ev.name] || '확인하는 중'}`;
+    else if (ev.type === 'notice') { entry.text = ev.text; entry.working = null; }
+    else if (ev.type === 'handoff') {
+      // 넘길 지시는 한 건만 붙들어 둔다. 그 앞의 대화는 사내 모델로 넘기지 않는다 (DP-11).
+      chat.pending = payload;
+      const why = ev.text || HANDOFF_TEXT;
+      entry.text = entry.text.trim() ? `${entry.text.trim()}\n\n${why}` : why;
+      entry.handoff = true;
+      entry.working = null;
+    } else if (ev.type === 'error') { entry.working = null; add('sys', ev.message, 'warn'); }
+    else if (ev.type === 'done') { entry.working = null; if (ev.changed) onChanged(); }
+    drawAnswer(entry);
+  }
+
+  /** 지금 모델에게 메시지나 카드를 보내고, 답을 받는 대로 그린다. payload 는 {text} 이거나 {card} 다. */
+  async function ask(payload) {
+    chat.busy = true;
+    chat.stop = new AbortController();
+    drawHead();
+    const entry = add('ai', '');
+    entry.working = '답을 준비하고 있어요';
+    drawAnswer(entry);
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, signal: chat.stop.signal,
+        body: JSON.stringify({ ...payload, model: chat.inhouse ? 'inhouse' : 'claude' }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || '메시지를 보내지 못했어요.');
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) if (line.trim()) onEvent(JSON.parse(line), entry, payload);
+      }
+    } catch (err) {
+      add('sys', err.name === 'AbortError' ? '답을 받다가 멈췄어요.' : err.message, 'warn');
+    }
+    entry.working = null;
+    if (entry.text) drawAnswer(entry); else remove(entry);
+    chat.busy = false;
+    chat.stop = null;
+    drawHead();
+  }
+
+  function send(text) {
+    if (chat.busy) return;
+    add('me', text);
+    ask({ text });
+  }
+
+  /** 카드를 대화창으로 보낸다 (FR-31). 카드는 놓는 즉시 보내고, 비서가 내용을 파악한 뒤에 다음 동작을 묻는다. */
+  function sendCard(card) {
+    if (chat.busy) { add('sys', '앞의 답이 끝난 뒤에 카드를 보내 주세요.', 'warn'); return; }
+    const entry = add('me', '', 'cardmsg');
+    entry.el.append(h('span', { class: `src ${card.src === 'ims' ? 'ims' : card.src === 'gh' ? 'gh' : 'own'}`, text: card.src === 'ims' ? 'IMS' : card.src === 'gh' ? 'GitHub' : '할 일' }), h('span', { text: card.label }));
+    ask({ card });
+  }
+
+  function setModel(inhouse) {
+    if (chat.busy || chat.inhouse === inhouse) return;
+    if (!inhouse) {
+      // 사내 모델과 나눈 대화는 돌아올 때 버린다 (FR-30, C-4).
+      for (const m of chat.log.filter((x) => x.inhouse)) remove(m);
+      chat.inhouse = false;
+      chat.pending = null;
+      add('sys', 'Claude Code 로 돌아왔어요. 사내 모델과 나눈 대화는 넘기지 않았어요.');
+    } else {
+      chat.inhouse = true;
+      add('sys', '사내 모델로 바꿨어요. 여기서 나눈 대화는 외부로 나가지 않아요.');
+      const pending = chat.pending;
+      chat.pending = null;
+      if (pending) ask(pending);
+    }
+    drawHead();
+    onModel();
+  }
+
+  async function newChat() {
+    if (chat.busy) return;
+    try {
+      const res = await fetch('/api/chat', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: '{}' });
+      if (!res.ok) throw new Error('새 대화를 시작하지 못했어요.');
+      for (const m of chat.log.slice()) remove(m);
+      chat.pending = null;
+      add('sys', '새 대화를 시작했어요.');
+    } catch (err) {
+      add('sys', err.message, 'warn');
+    }
+  }
+
+  // 모델은 머리 부분의 버튼 하나로 고른다. 지금 모델이 버튼에 항상 보인다 (FR-30).
+  const MODELS = [
+    { inhouse: false, name: 'Claude Code', desc: '외부 모델 · 할 일, 노트, 수집한 목록으로 답해요' },
+    { inhouse: true, name: '사내 모델', desc: 'IMS 본문, Confluence, 주간 보고를 맡아요' },
+  ];
+  function closeMenu() { modelMenu.hidden = true; modelBtn.setAttribute('aria-expanded', 'false'); }
+  function openMenu() {
+    modelMenu.textContent = '';
+    for (const m of MODELS) {
+      const on = m.inhouse === chat.inhouse;
+      modelMenu.appendChild(h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': on ? 'true' : 'false', class: m.inhouse ? 'inhouse' : '', on: { click: () => { closeMenu(); setModel(m.inhouse); } } }, [
+        h('span', { class: 'dot', 'aria-hidden': 'true' }),
+        h('span', { class: 'mtext' }, [h('span', { class: 'mname', text: m.name }), h('span', { class: 'mdesc', text: m.desc })]),
+        h('span', { class: 'check', 'aria-hidden': 'true', text: on ? '✓' : '' }),
+      ]));
+    }
+    modelMenu.hidden = false;
+    modelBtn.setAttribute('aria-expanded', 'true');
+  }
+  modelBtn.addEventListener('click', () => (modelMenu.hidden ? openMenu() : closeMenu()));
+  document.addEventListener('click', (e) => { if (!e.target.closest('.modelpick')) closeMenu(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMenu(); } });
+
+  // 슬래시 명령 (FR-33). deskmate 가 직접 처리하고 모델에게 보내지 않는다.
+  const COMMANDS = [
+    { name: '/today', desc: '오늘 무엇부터 할지 물어요', run: () => send('오늘은 뭐부터 할까?') },
+    { name: '/clear', desc: '새 대화를 시작해요', run: newChat },
+  ];
+  function drawSlash() {
+    const typed = input.value.trim();
+    const shown = typed.startsWith('/') && !typed.includes(' ') ? COMMANDS.filter((c) => c.name.startsWith(typed)) : [];
+    slashEl.textContent = '';
+    slashEl.hidden = shown.length === 0;
+    for (const c of shown) slashEl.appendChild(h('button', { type: 'button', role: 'option', on: { click: () => { input.value = ''; drawSlash(); c.run(); input.focus(); } } }, [h('span', { class: 'mono', text: c.name }), h('span', { class: 'mdesc', text: c.desc })]));
+  }
+  function runCommand(text) {
+    const name = text.split(/\s+/)[0];
+    // 이름을 끝까지 치지 않았어도, 맞는 명령이 하나뿐이면 그것으로 본다.
+    const starts = COMMANDS.filter((c) => c.name.startsWith(name));
+    const cmd = COMMANDS.find((c) => c.name === name) || (starts.length === 1 ? starts[0] : null);
+    if (cmd) cmd.run();
+    else add('sys', `${name} 라는 명령은 없어요. 쓸 수 있는 명령: ${COMMANDS.map((c) => c.name).join(', ')}`, 'warn');
+  }
+  input.addEventListener('input', drawSlash);
+  document.getElementById('chatform').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (chat.busy) { chat.stop.abort(); return; }
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    drawSlash();
+    if (text.startsWith('/')) { runCommand(text); return; }
+    send(text);
+  });
+  // 카드를 끌어다 놓는 자리. 끄는 동안에는 대화창 전체가 놓을 수 있는 자리로 보인다.
+  const isCard = (e) => [...e.dataTransfer.types].includes('application/x-deskmate-card');
+  chatEl.addEventListener('dragover', (e) => { if (isCard(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; chatEl.classList.add('drop'); } });
+  chatEl.addEventListener('dragleave', (e) => { if (!chatEl.contains(e.relatedTarget)) chatEl.classList.remove('drop'); });
+  chatEl.addEventListener('drop', (e) => {
+    if (!isCard(e)) return;
+    e.preventDefault();
+    chatEl.classList.remove('drop');
+    sendCard(JSON.parse(e.dataTransfer.getData('application/x-deskmate-card')));
+  });
+
+
+  drawHead();
+  add('sys', '할 일과 노트, 수집한 이슈 목록을 근거로 답해요. 카드를 여기로 끌어다 놓으면 그 일을 파악해서 알려 줘요. / 를 입력하면 쓸 수 있는 명령이 보여요.');
+  return { sendCard, isInhouse: () => chat.inhouse };
+}
+</script>
+<script type="text/plain" data-module="web/app.js">
+// deskmate 화면. 오늘 · 할 일 · 노트 (1단계: FR-1–FR-15). 대화창은 chat.js 에 있다.
+// 모양은 docs/mockup 의 시안을 따르고, 엮기와 집중 판정은 서버와 같은 규칙(shared/)을 쓴다.
+
+import { buildCards, isDone, isLate, inFocus, focusEntries, openCards, dueOf } from '/shared/rules.js';
+import { renderMarkdown, firstLine } from '/shared/markdown.js';
+import { h } from '/web/dom.js';
+import { initChat } from '/web/chat.js';
+
+const view = document.getElementById('view');
+let S = null; // 서버에서 받은 상태
+
+// 화면에만 있는 상태. data/ 에는 넣지 않는다 (DP-16).
+const ui = { selected: null, src: 'all', showDone: false, open: {}, note: null, noteEdit: false, noteType: 'all', noteTag: null, noteQuery: '' };
+
+async function api(method, path, body) {
+  const res = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || '요청을 처리하지 못했어요.');
+  return data;
+}
+
+function showError(message) {
+  const el = document.getElementById('error');
+  el.textContent = message || '';
+  el.hidden = !message;
+}
+
+/** 서버에 반영하고, 상태를 다시 받아서 그린다. */
+async function act(method, path, body) {
+  try {
+    showError('');
+    const result = await api(method, path, body);
+    S = await api('GET', '/api/state');
+    render();
+    return result;
+  } catch (err) {
+    showError(err.message);
+    return null;
+  }
+}
+
+const done = (c) => isDone(c, S.doneStatuses);
+const focused = (c) => inFocus(c, S.focus, S.today, S.doneStatuses);
+const cards = () => buildCards({ ims: S.ims, github: S.github, todos: S.todos });
+
+function dueEl(card) {
+  const due = dueOf(card);
+  if (!due) return null;
+  const late = isLate(card, S.today, S.doneStatuses);
+  const text = due === S.today ? '오늘까지' : late ? `기한 지남 · ${due.slice(5)}` : `기한 ${due.slice(5)}`;
+  return h('span', { class: `due num${late ? ' late' : ''}`, text });
+}
+
+function line(card, opts = {}) {
+  const i = card.item;
+  const isDoneCard = done(card);
+  let lead;
+  let main;
+  if (card.src === 'ims') {
+    lead = h('span', { class: 'src ims', text: 'IMS' });
+    main = [
+      h('span', { class: 'title' }, [h('a', { href: i.url, target: '_blank', rel: 'noopener', class: 'mono', text: i.key }), ` ${i.title}`]),
+      h('span', { class: 'sub' }, [h('span', { text: i.status }), i.role ? h('span', { text: i.role }) : null, dueEl(card)]),
+    ];
+  } else if (card.src === 'gh') {
+    lead = h('span', { class: 'src gh', text: 'GitHub' });
+    main = [
+      h('span', { class: 'title' }, [h('a', { href: i.url, target: '_blank', rel: 'noopener', class: 'mono', text: i.ref }), ` ${i.title}`]),
+      h('span', { class: 'sub' }, [h('span', { text: i.kind }), h('span', { text: i.state })]),
+    ];
+  } else {
+    lead = h('button', { type: 'button', class: 'chk', 'aria-label': isDoneCard ? '완료 취소' : '완료로 표시', text: isDoneCard ? '✓' : '', on: { click: () => act('PATCH', `/api/todos/${i.id}`, { done: !i.done }) } });
+    main = [h('span', { class: 'title', text: i.title }), h('span', { class: 'sub' }, [h('span', { text: '직접 적은 일' }), dueEl(card)])];
+  }
+  if (opts.why) main.push(h('span', { class: 'why', text: opts.why }));
+  const acts = [];
+  if (opts.focusBtn && !isDoneCard) {
+    const on = focused(card);
+    // 규칙으로 올라온 일을 내리면 false, 직접 올린 일을 내리면 규칙에 다시 맡긴다.
+    const next = on ? (S.focus[card.id] === true ? null : false) : true;
+    acts.push(h('button', { type: 'button', class: 'act', text: on ? '집중에서 내리기' : '오늘 집중으로', on: { click: () => act('PUT', `/api/focus/${encodeURIComponent(card.id)}`, { pinned: next }) } }));
+  }
+  if (card.src === 'own' && opts.del) acts.push(h('button', { type: 'button', class: 'act', text: '삭제', on: { click: () => act('DELETE', `/api/todos/${i.id}`, {}) } }));
+  return h('div', { class: `row${isDoneCard ? ' done' : ''}` }, [opts.rank ? h('span', { class: 'rank num', text: opts.rank }) : null, lead, h('span', { class: 'main' }, main), ...acts]);
+}
+
+function adder(placeholder, onAdd, withDue) {
+  const input = h('input', { placeholder, 'aria-label': placeholder });
+  const due = withDue ? h('input', { type: 'date', 'aria-label': '마감일' }) : null;
+  return h('form', { class: 'add', on: { submit: (e) => { e.preventDefault(); const t = input.value.trim(); if (t) onAdd(t, due && due.value ? due.value : null); } } }, [input, due, h('button', { class: 'btn ghost', type: 'submit', text: '추가' })]);
+}
+
+/** 대화창으로 넘길 카드의 식별자. 내용은 넘기지 않고, 비서가 데이터에서 직접 찾아 읽는다. */
+function cardRef(c) {
+  const i = c.item;
+  if (c.src === 'ims') return { src: 'ims', ref: i.key, label: `${i.key} ${i.title}` };
+  if (c.src === 'gh') return { src: 'gh', ref: i.ref, label: `${i.ref} ${i.title}` };
+  return { src: 'own', ref: i.id, label: i.title };
+}
+
+function card(c, opts = {}) {
+  const keep = (k) => (ui.showDone || !done(k)) && !(opts.hideFocus && focused(k));
+  const kids = c.kids.filter(keep);
+  const el = h('div', { class: `card${opts.toChat && ui.selected === c.id ? ' selected' : ''}` }, [line(c, opts)]);
+  if (opts.toChat) {
+    // 누른 카드만 강조한다 (FR-32). 카드 안의 링크·버튼·입력을 누를 때는 선택을 바꾸지 않는다.
+    el.setAttribute('aria-selected', ui.selected === c.id ? 'true' : 'false');
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('a,button,input,textarea,form')) return;
+      ui.selected = ui.selected === c.id ? null : c.id;
+      render();
+    });
+    el.setAttribute('draggable', 'true');
+    el.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData('application/x-deskmate-card', JSON.stringify(cardRef(c)));
+      e.dataTransfer.effectAllowed = 'copy';
+      document.body.classList.add('dragging-card');
+    });
+    el.addEventListener('dragend', () => document.body.classList.remove('dragging-card'));
+  }
+  const canAdd = opts.addChild && c.src !== 'own';
+  if (kids.length || canAdd) {
+    // 딸린 일은 접어 두고, 눌렀을 때만 펼친다.
+    const count = kids.reduce((n, k) => n + 1 + k.kids.filter(keep).length, 0);
+    const isOpen = Boolean(ui.open[c.id]);
+    el.appendChild(h('button', { type: 'button', class: 'more', 'aria-expanded': isOpen ? 'true' : 'false', on: { click: () => { ui.open[c.id] = !isOpen; render(); } } },
+      [h('span', { class: 'caret', 'aria-hidden': 'true', text: '▶' }), count ? `딸린 일 ${count}건` : '딸린 일 추가']));
+    if (isOpen) {
+      const box = h('div', { class: 'kids' }, kids.map((k) => {
+        const w = h('div', { style: 'display:flex;flex-direction:column;gap:6px' }, [line(k, { del: opts.del })]);
+        for (const x of k.kids.filter(keep)) w.appendChild(h('div', { style: 'margin-left:24px' }, [line(x, { del: opts.del })]));
+        return w;
+      }));
+      // 제목 앞에 카드의 키를 붙여서, 같은 엮기 규칙으로 이 카드에 붙게 한다 (FR-8, DP-14).
+      if (canAdd) box.appendChild(adder('이 카드에 딸린 할 일 추가', (t) => act('POST', '/api/todos', { title: `${c.src === 'ims' ? c.item.key : c.item.ref} ${t}` })));
+      el.appendChild(box);
+    }
+  }
+  return el;
+}
+
+function sec(title, hint, body) {
+  return h('section', { class: 'sec' }, [h('div', { class: 'sechead' }, [h('h2', { text: title }), hint ? h('span', { text: hint }) : null]), ...body]);
+}
+
+// ── 노트 ───────────────────────────────────────────────
+const typeTag = (n) => h('span', { class: `tag ${n.type === 'work' ? 'work' : 'essay'}`, text: n.type === 'work' ? '업무 노트' : '고찰' });
+const byUpdated = (a, b) => (a.updated < b.updated ? 1 : a.updated > b.updated ? -1 : 0);
+const noteKey = (n) => `${n.type}/${n.id}`;
+
+function openNote(n, edit = false) {
+  ui.note = noteKey(n);
+  ui.noteEdit = edit;
+  if (route() === 'notes') { render(); window.scrollTo(0, 0); } else location.hash = 'notes';
+}
+
+function noteRow(n, full) {
+  return h('button', { type: 'button', class: 'card', 'aria-label': `${n.title} 열기`, on: { click: () => openNote(n) } }, [h('span', { class: 'row' }, [
+    h('span', { style: 'margin-top:1px' }, [typeTag(n)]),
+    h('span', { class: 'main' }, [
+      h('span', { class: 'title', text: (n.pinned ? '📌 ' : '') + n.title }),
+      full ? h('span', { class: 'excerpt', text: firstLine(n.body) }) : null,
+      h('span', { class: 'sub' }, [h('span', { class: 'num', text: `고침 ${n.updated.slice(5)}` }), ...n.tags.map((t) => h('span', { text: `#${t}` })), n.type === 'essay' ? h('span', { class: 'tag', text: '초안' }) : null]),
+    ]),
+  ])]);
+}
+
+function noteDetail(n) {
+  const path = `/api/notes/${n.type}/${n.id}`;
+  const kids = [h('button', { type: 'button', class: 'back', text: '← 노트 목록', on: { click: () => { ui.note = null; ui.noteEdit = false; render(); } } })];
+  const meta = h('div', { class: 'sub' }, [typeTag(n), h('span', { class: 'num', text: `고침 ${n.updated.slice(5)}` }), ...n.tags.map((t) => h('span', { text: `#${t}` })), n.type === 'essay' ? h('span', { class: 'tag', text: '초안' }) : null]);
+  if (ui.noteEdit) {
+    const title = h('input', { class: 'titleinput', 'aria-label': '제목' }); title.value = n.title;
+    const tags = h('input', { class: 'taginput', 'aria-label': '태그', placeholder: '쉼표로 구분해요' }); tags.value = n.tags.join(', ');
+    const body = h('textarea', { class: 'editor', 'aria-label': '노트 원문' }); body.value = n.body;
+    kids.push(meta, title, h('label', { class: 'field' }, ['태그', tags]), body);
+    kids.push(h('div', { class: 'note-actions' }, [
+      h('button', { type: 'button', class: 'btn', text: '저장', on: { click: async () => { const ok = await act('PUT', path, { title: title.value, tags: tags.value.split(','), body: body.value }); if (ok) { ui.noteEdit = false; render(); } } } }),
+      h('button', { type: 'button', class: 'btn ghost', text: '취소', on: { click: () => { ui.noteEdit = false; render(); } } }),
+      h('span', { class: 'hint', text: '마크다운으로 써요. 서식은 저장한 뒤에 보여요.' }),
+    ]));
+  } else {
+    const md = h('div', { class: 'md' });
+    // renderMarkdown 은 원문의 HTML 을 글자로 바꿔서 돌려주므로 그대로 넣어도 실행되지 않는다 (DP-15).
+    md.innerHTML = renderMarkdown(n.body) || '<p class="hint">아직 내용이 없어요.</p>';
+    kids.push(h('div', { class: 'notehead' }, [meta, h('h2', { text: (n.pinned ? '📌 ' : '') + n.title })]));
+    if (n.type === 'essay') kids.push(pubBar(n));
+    kids.push(md);
+    kids.push(h('div', { class: 'note-actions' }, [
+      h('button', { type: 'button', class: 'btn ghost', text: '고치기', on: { click: () => { ui.noteEdit = true; render(); } } }),
+      h('button', { type: 'button', class: 'btn ghost', text: n.pinned ? '고정 풀기' : '고정', on: { click: () => act('PUT', path, { pinned: !n.pinned }) } }),
+      // 업무 노트에는 발행과 관련된 것을 아예 두지 않는다 (FR-15). 고찰의 발행은 2단계에서 만든다.
+      h('span', { class: 'hint', text: n.type === 'work' ? '업무 노트는 deskmate 안에만 있어요.' : '발행은 아직 만들지 않았어요.' }),
+    ]));
+  }
+  view.appendChild(h('div', { style: 'display:flex;flex-direction:column;gap:16px' }, kids));
+}
+
+// ── 시안에만 있는 화면 ─────────────────────────────────
+// 프로젝트(FR-26), 주간 보고(FR-27), 발행(FR-16–18, FR-20)은 저장소에 아직 구현되지 않았다.
+// docs/mockup 의 시안에 있던 모습을 지어낸 데이터로 보여준다.
+const MOCK = {
+  projects: [
+    { repo: 'example/build-tools', desc: '빌드와 배포 자동화 도구 모음', issues: 7, prs: 2, pushed: '오늘' },
+    { repo: 'example/test-map', desc: '기능과 테스트의 관계를 조회하는 도구', issues: 4, prs: 1, pushed: '2일 전' },
+    { repo: 'example/night-log', desc: '야간 회귀 결과를 기록하는 로그북', issues: 1, prs: 0, pushed: '5일 전' },
+  ],
+  report: {
+    page: '팀 공간 › 주간 보고 › 2026년 12월 1주',
+    done: ['DOC-55 온보딩 문서 3분기 개정 (완료)', 'PLAT-118 기존 양식 모으기'],
+    doing: ['PLAT-101 배포 파이프라인 캐시 무효화 오류 (진행 중, 수정 PR 리뷰 요청)', 'QA-342 야간 빌드 실패 알림 중복 발송 (검토 중)'],
+    next: ['PLAT-118 회귀 테스트 결과 리포트 양식 개편 (기한 지남)', 'PLAT-97 로그 수집 에이전트 버전 올리기'],
+  },
+  published: { 'test-gap': { state: 'diff', replies: 2 }, 'requirements-first': { state: 'pub', replies: 0 } },
+};
+const mockNote = () => h('p', { class: 'notice mock', text: '이 부분은 시안이에요. 저장소에는 아직 구현되지 않았고, 지어낸 내용을 보여줘요.' });
+
+function pubBar(n) {
+  const p = MOCK.published[n.id] || { state: 'draft', replies: 0 };
+  const tag = p.state === 'pub' ? h('span', { class: 'tag ok', text: '발행됨' }) : p.state === 'diff' ? h('span', { class: 'tag warn', text: '발행본과 다름' }) : h('span', { class: 'tag', text: '초안' });
+  const msg = p.state === 'draft' ? '아직 발행하지 않은 초안이에요.' : p.state === 'diff' ? '발행한 뒤에 고친 내용이 있어요. 발행본은 예전 내용 그대로예요.' : '발행본과 원본이 같아요.';
+  const btns = p.state === 'draft' ? [h('button', { type: 'button', class: 'btn', disabled: true, text: '발행' })] : [
+    p.state === 'diff' ? h('button', { type: 'button', class: 'btn', disabled: true, text: '발행본 갱신' }) : null,
+    h('button', { type: 'button', class: 'btn ghost', disabled: true, text: '발행 거두기' }),
+    h('span', { class: 'hint', text: p.replies ? `Discussion · 새 답글 ${p.replies}` : 'Discussion' }),
+  ];
+  return h('div', { class: 'pubbar' }, [h('span', { class: 'state' }, [tag, ` ${msg} (시안)`]), h('div', { class: 'note-actions' }, btns)]);
+}
+
+// ── 화면 ───────────────────────────────────────────────
+const VIEWS = {
+  today: { name: '오늘', draw() {
+    const all = cards();
+    const focus = focusEntries(all, S.focus, S.today, S.priority, S.doneStatuses);
+    const open = openCards(all, S.focus, S.today, S.doneStatuses);
+    const ordered = focus.some((f) => f.why);
+    view.appendChild(sec('오늘 집중할 일', ordered ? '순서는 수집한 항목을 바탕으로 정했어요' : '기한이 빠른 순서예요',
+      focus.length ? focus.map((f, n) => card(f.card, { rank: n + 1, why: f.why, focusBtn: true, toChat: true })) : [h('p', { class: 'hint', text: '오늘 집중할 일이 없어요.' })]));
+    view.appendChild(h('p', { class: 'hint' }, [open.length ? `그 밖에 열려 있는 일이 ${open.length}건 있어요. ` : '그 밖에 열려 있는 일은 없어요. ', h('a', { href: '#tasks', text: '할 일에서 보기' })]));
+    view.appendChild(sec('바로 추가', '제목에 IMS 키나 org/repo#번호를 넣으면 그 카드에 붙어요',
+      [adder('할 일을 적어 보세요', (t, due) => act('POST', '/api/todos', { title: t, due }), true)]));
+    view.appendChild(sec('최근 노트', null, [
+      ...S.notes.slice().sort(byUpdated).slice(0, 3).map((n) => noteRow(n, false)),
+      h('div', { class: 'note-actions' }, [
+        h('button', { type: 'button', class: 'btn ghost', text: '업무 노트 쓰기', on: { click: () => newNote('work') } }),
+        h('button', { type: 'button', class: 'btn ghost', text: '고찰 쓰기', on: { click: () => newNote('essay') } }),
+      ]),
+    ]));
+  } },
+  tasks: { name: '할 일', draw() {
+    const shown = cards().filter((c) => (ui.src === 'all' || c.src === ui.src) && (ui.showDone || !done(c)));
+    const pill = (pressed, text, click) => h('button', { type: 'button', class: 'pill', 'aria-pressed': pressed ? 'true' : 'false', text, on: { click } });
+    view.appendChild(sec('할 일', `${shown.length}건`, [
+      h('div', { class: 'filters' }, [
+        ...[['all', '전체'], ['ims', 'IMS'], ['gh', 'GitHub'], ['own', '직접 적은 일']].map(([id, name]) => pill(ui.src === id, name, () => { ui.src = id; render(); })),
+        pill(ui.showDone, '완료한 것 포함', () => { ui.showDone = !ui.showDone; render(); }),
+      ]),
+      adder('할 일을 적어 보세요', (t, due) => act('POST', '/api/todos', { title: t, due }), true),
+      ...(shown.length ? shown.map((c) => card(c, { focusBtn: true, addChild: true, del: true, toChat: true })) : [h('p', { class: 'hint', text: '조건에 맞는 일이 없어요.' })]),
+    ]));
+    view.appendChild(sec('IMS 담당 이슈', '읽기 전용 · 원본은 링크에서 확인해요', [
+      h('div', { class: 'tablewrap' }, [h('table', {}, [
+        h('thead', {}, [h('tr', {}, ['키', '제목', '상태', '역할', '완료 기한'].map((t) => h('th', { scope: 'col', text: t })))]),
+        h('tbody', {}, S.ims.map((i) => {
+          const c = { src: 'ims', item: i };
+          return h('tr', {}, [
+            h('td', {}, [h('a', { href: i.url, target: '_blank', rel: 'noopener', class: 'mono', text: i.key })]),
+            h('td', { text: i.title }), h('td', { text: i.status }), h('td', { text: i.role || '' }),
+            h('td', { class: `num${isLate(c, S.today, S.doneStatuses) ? ' due late' : ''}`, text: i.due || '없음' }),
+          ]);
+        })),
+      ])]),
+    ]));
+  } },
+  projects: { name: '프로젝트', draw() {
+    view.appendChild(sec('내가 관리하는 프로젝트', `저장소 ${MOCK.projects.length}개`, [
+      mockNote(),
+      h('div', { class: 'grid' }, MOCK.projects.map((p) => h('div', { class: 'card' }, [
+        h('span', { class: 'title mono', style: 'font-size:14px', text: p.repo }), h('span', { class: 'sub', text: p.desc }),
+        h('div', { class: 'row', style: 'gap:22px' }, [
+          h('span', {}, [h('span', { class: 'big num', style: p.issues ? 'color:var(--attn)' : '', text: p.issues }), h('span', { class: 'hint', text: ' 열린 이슈' })]),
+          h('span', {}, [h('span', { class: 'big num', text: p.prs }), h('span', { class: 'hint', text: ' 열린 PR' })]),
+        ]),
+        h('span', { class: 'sub', text: `마지막 푸시 ${p.pushed}` }),
+      ]))),
+    ]));
+  } },
+  notes: { name: '노트', draw() {
+    const current = S.notes.find((n) => noteKey(n) === ui.note);
+    if (current) return noteDetail(current);
+    const tags = [...new Set(S.notes.flatMap((n) => n.tags))];
+    const q = ui.noteQuery.trim().toLowerCase();
+    const shown = S.notes
+      .filter((n) => (ui.noteType === 'all' || n.type === ui.noteType) && (!ui.noteTag || n.tags.includes(ui.noteTag)) && (!q || `${n.title} ${n.body} ${n.tags.join(' ')}`.toLowerCase().includes(q)))
+      .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || byUpdated(a, b));
+    const search = h('input', { placeholder: '제목·본문·태그로 찾기', 'aria-label': '노트 찾기', id: 'noteq' });
+    search.value = ui.noteQuery;
+    search.addEventListener('input', () => { ui.noteQuery = search.value; render(); const el = document.getElementById('noteq'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); });
+    const pill = (pressed, text, click) => h('button', { type: 'button', class: 'pill', 'aria-pressed': pressed ? 'true' : 'false', text, on: { click } });
+    view.appendChild(sec('노트', `${shown.length}개`, [
+      h('div', { class: 'add' }, [search,
+        h('button', { type: 'button', class: 'btn ghost', text: '업무 노트 쓰기', on: { click: () => newNote('work') } }),
+        h('button', { type: 'button', class: 'btn ghost', text: '고찰 쓰기', on: { click: () => newNote('essay') } })]),
+      h('div', { class: 'filters' }, [
+        ...[['all', '전체'], ['work', '업무 노트'], ['essay', '고찰']].map(([id, name]) => pill(ui.noteType === id, name, () => { ui.noteType = id; render(); })),
+        ...tags.map((t) => pill(ui.noteTag === t, `#${t}`, () => { ui.noteTag = ui.noteTag === t ? null : t; render(); })),
+      ]),
+      ...(shown.length ? shown.map((n) => noteRow(n, true)) : [h('p', { class: 'hint', text: '조건에 맞는 노트가 없어요.' })]),
+    ]));
+  } },
+  report: { name: '주간 보고', draw() {
+    const r = MOCK.report;
+    const inhouse = chatApi.isInhouse();
+    const list = (t, a) => h('div', {}, [h('h3', { text: t }), h('ul', {}, a.map((x) => h('li', { text: x })))]);
+    view.appendChild(sec('주간 보고 초안', `올릴 곳: ${r.page}`, [
+      mockNote(),
+      h('p', { class: 'notice', text: inhouse ? '사내 모델과 대화하고 있어요. 내용을 확인한 뒤에 올릴 수 있어요.' : 'Confluence 에 쓰는 일은 사내 모델이 맡아요. 대화창에서 사내 모델로 바꾼 뒤에 올릴 수 있어요. 아래 초안은 수집해 둔 항목과 완료 이력만으로 만든 것이에요.' }),
+      h('div', { class: 'draft' }, [list('이번 주에 끝낸 일', r.done), list('진행하고 있는 일', r.doing), list('다음 주에 할 일', r.next)]),
+      h('div', { class: 'note-actions' }, [h('button', { type: 'button', class: 'btn', disabled: !inhouse, text: '확인하고 Confluence 에 올리기' }), h('button', { type: 'button', class: 'btn ghost', text: '초안 고치기' })]),
+    ]));
+  } },
+};
+
+async function newNote(type) {
+  const note = await act('POST', '/api/notes', { type });
+  if (note) openNote(note, true);
+}
+
+function route() {
+  const id = (location.hash || '').slice(1);
+  return VIEWS[id] ? id : 'today';
+}
+
+function render() {
+  const cur = route();
+  const tabs = document.getElementById('tabs');
+  tabs.textContent = '';
+  for (const [id, v] of Object.entries(VIEWS)) {
+    tabs.appendChild(h('a', { href: `#${id}`, 'aria-current': id === cur ? 'page' : null, text: v.name, on: { click: () => { ui.note = null; ui.noteEdit = false; if (id === cur) render(); } } }));
+  }
+  const when = (iso) => (iso ? `${iso.slice(5, 10)} ${iso.slice(11, 16)}` : '아직 없음');
+  document.getElementById('meta').textContent = `${S.today} · IMS 수집 ${when(S.sync.ims)} · GitHub 갱신 ${when(S.sync.github)}`;
+  const banner = document.getElementById('banner');
+  banner.hidden = S.mode !== 'sample';
+  banner.textContent = '샘플 데이터로 동작하고 있어요. 여기서 바꾼 내용은 저장소에 남지 않아요.';
+  drawSave();
+  view.textContent = '';
+  VIEWS[cur].draw();
+}
+
+// 저장한 내용이 원격에 올라갔는지 보여준다 (DP-7). 샘플로 동작할 때는 올릴 것이 없어서 숨긴다.
+let syncing = false;
+function drawSave() {
+  const el = document.getElementById('save');
+  const save = S.save;
+  el.hidden = !save;
+  if (!save) return;
+  const hm = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const text = {
+    synced: save.lastPushedAt ? `모두 올렸어요 · ${hm(save.lastPushedAt)}` : '모두 올라가 있어요',
+    pending: save.unpushed ? `아직 올리지 않은 변경이 ${save.unpushed}건 있어요` : '아직 올리지 않은 변경이 있어요',
+    starting: '저장 상태를 확인하고 있어요',
+  }[save.state] || save.message || '저장 상태를 알 수 없어요';
+  el.className = `save${['conflict', 'offline', 'error'].includes(save.state) ? ' warn' : ''}`;
+  el.textContent = '';
+  el.appendChild(h('span', { text }));
+  if (save.state !== 'local-only') {
+    el.appendChild(h('button', { type: 'button', disabled: syncing, text: syncing ? '올리는 중' : '지금 올리기', on: { click: async () => {
+      syncing = true; drawSave();
+      try { await api('POST', '/api/sync', {}); S = await api('GET', '/api/state'); showError(''); }
+      catch (err) { showError(err.message); }
+      syncing = false; render();
+    } } }));
+  }
+}
+
+window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+
+// 대화 중에 Claude 가 노트나 할 일을 고쳤으면 화면을 다시 그린다. 노트를 고치고 있을 때는 입력을 지우지 않도록 그대로 둔다.
+const chatApi = initChat({ onModel: () => { if (S) render(); }, onChanged: async () => {
+  try { S = await api('GET', '/api/state'); if (!ui.noteEdit) render(); } catch (err) { showError(err.message); }
+} });
+
+try {
+  S = await api('GET', '/api/state');
+  render();
+} catch (err) {
+  showError(`서버에서 데이터를 받지 못했어요. ${err.message}`);
+}
+</script>
+<script type="text/plain" data-module="demo/boot.js">
+// 체험판: deskmate 서버 대신 브라우저 안에서 /api 요청에 답한다.
+// 화면 코드(web/, shared/)와 저장 규칙(server/store.js)은 저장소의 것 그대로다.
+// 대화창만 다르다. Claude Code 를 띄울 수 없어서, 이 페이지가 Claude 에게 직접 묻고
+// 같은 규칙(읽기는 데이터 안에서만, 쓰기는 notes/ 와 todos.json 만)을 도구로 흉내 낸다.
+
+import { files } from './fs.js';
+import { Store, StoreError } from '../server/store.js';
+import { HANDOFF_MARK, claudeArgs, needsInhouse } from '../server/chat.js';
+
+const store = new Store('/data');
+const args = claudeArgs(null);
+const RULES = args[args.indexOf('--append-system-prompt') + 1];
+const rel = (p) => String(p || '').replace(/^\.?\/+/, '').replace(/^data\//, '');
+const canWrite = (p) => /^notes\/(work|essay)\/[^/]+\.md$/.test(p) || p === 'todos.json';
+
+let history = []; // 이어 가는 대화. "새 대화"를 누르면 비운다.
+let samplePromise = null;
+const getSample = () => (samplePromise ||= (window.claude ? window.claude.use('sample') : Promise.resolve(null)));
+
+function tools(emit, mark) {
+  const tool = (name, target) => emit({ type: 'tool', name, target });
+  return [
+    { name: 'list_files', description: '데이터 폴더의 모든 파일 경로를 돌려준다.', inputSchema: { type: 'object', properties: {} },
+      execute() { tool('Glob', ''); return [...files.keys()].map((k) => k.slice(6)).join('\n'); } },
+    { name: 'read_file', description: '데이터 폴더의 파일 하나를 읽는다. path 는 todos.json, notes/work/x.md 같은 상대 경로다.',
+      inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+      execute({ path }) { const p = rel(path); tool('Read', p); if (!files.has(`/data/${p}`)) throw new Error('그런 파일이 없거나 데이터 폴더 밖이라서 읽을 수 없어요.'); return files.get(`/data/${p}`); } },
+    { name: 'write_file', description: '파일 전체를 새 내용으로 쓴다. notes/work/*.md, notes/essay/*.md, todos.json 만 쓸 수 있다.',
+      inputSchema: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } }, required: ['path', 'content'] },
+      execute({ path, content }) {
+        const p = rel(path); tool('Write', p);
+        if (!canWrite(p)) throw new Error('이 파일은 쓸 권한이 없어요. notes/ 와 todos.json 만 쓸 수 있어요.');
+        if (p === 'todos.json') JSON.parse(content);
+        files.set(`/data/${p}`, String(content)); mark.changed = true; return '썼어요.';
+      } },
+  ];
+}
+
+function exampleAnswer(text, card) {
+  const note = '> 시안의 예시 답이에요. 이 파일을 바로 열면 모델에 연결되지 않아서, 미리 적어 둔 내용을 보여줘요.';
+  if (card) return [note, `**${card.label}**`, '- 딸린 할 일 1건이 아직 열려 있어요.\n- 이 카드가 적힌 노트는 없어요.', '이어서 무엇을 할까요?', '1. 딸린 할 일에 마감일 넣기\n2. 업무 노트를 만들어 정리하기\n3. 오늘 집중에서 내리기'].join('\n\n');
+  if (/뭐부터|우선|오늘/.test(text)) {
+    const order = store.priority().order.map((o, n) => `${n + 1}. **${o.id}** ${o.why}`).join('\n');
+    return [note, '밤사이 수집한 항목으로 정한 순서예요.', order, '이슈의 본문은 수집하지 않아서, 자세한 것은 링크에서 확인해 주세요.'].join('\n\n');
+  }
+  return [note, '이 질문에는 답을 준비하지 않았어요. `/today` 를 입력하거나 카드를 끌어다 놓아 보세요.'].join('\n\n');
+}
+
+async function chatTurn(body, emit, signal) {
+  let text = typeof body.text === 'string' ? body.text.trim() : '';
+  const card = body.card;
+  // 카드를 받았을 때 (FR-31). IMS 카드는 본문과 댓글까지 읽어야 해서 사내 모델이 맡는다.
+  if (card && card.src === 'ims') {
+    if (body.model !== 'inhouse') return emit({ type: 'handoff', text: 'IMS 카드는 이슈의 본문과 댓글까지 읽어서 파악해요. 원자료를 읽는 일이라서 사내 모델이 맡아요. 사내 모델로 바꾸면 이 카드를 이어서 처리할게요.' });
+    return emit({ type: 'notice', text: [
+      '사내 모델은 아직 연결하지 않았어요. 연결되면 이 자리에서 이슈의 본문과 댓글을 읽고 아래처럼 답할 예정이에요.',
+      '> **시안의 예시 답이에요. 지어낸 내용이에요.**',
+      `**${card.label}**`,
+      '- 본문: 캐시 키에 브랜치 이름이 빠져서 다른 브랜치의 결과물을 가져온다는 보고예요.',
+      '- 댓글 3건: 재현 절차가 공유됐고, 수정 PR 이 리뷰를 기다리는 중이에요. 마지막 댓글은 재현 로그를 요청했어요.',
+      '- deskmate 에는 딸린 할 일 1건과 업무 노트 1개가 있어요.',
+      '이어서 무엇을 할까요?',
+      '1. 요청받은 재현 로그를 챙기는 할 일을 오늘 집중에 올리기',
+      '2. 댓글의 논의를 업무 노트에 정리하기',
+      '3. 후속 작업을 새 IMS 이슈로 만들기',
+    ].join('\n\n').replace(/\n\n(- |\d\. )/g, '\n$1') });
+  }
+  if (card) {
+    const what = card.src === 'gh' ? `GitHub 항목 ${card.ref}` : `직접 적은 할 일 (todos.json 의 id ${card.ref})`;
+    text = `[카드를 받았어요] ${what}\n이 카드에 관한 내용을 데이터에서 찾아 파악해 줘. 딸린 할 일, 이 카드가 적힌 노트, 이력도 함께 봐 줘. 두세 문장으로 요약한 다음, 이어서 할 수 있는 일을 두세 가지 짧게 제안하고 무엇을 할지 물어봐 줘. 내가 고르기 전에는 아무것도 고치지 마.`;
+  }
+  if (body.model === 'inhouse' && /주간\s*보고|confluence|컨플루언스/i.test(text)) return emit({ type: 'notice', text: '사내 모델은 아직 연결하지 않았어요. 연결되면 이번 주의 이력으로 초안을 만들어서 **주간 보고** 화면에 준비해 두고, 확인을 받은 뒤에 Confluence 에 올릴 예정이에요. 지금 주간 보고 화면에 있는 초안은 시안이에요.' });
+  if (body.model === 'inhouse') return emit({ type: 'notice', text: '사내 모델은 아직 연결하지 않았어요. 연결하는 방식을 사내에서 확인한 뒤에 만들 예정이에요.' });
+  if (!card && needsInhouse(text)) return emit({ type: 'handoff' });
+  const sample = await getSample();
+  // 파일을 브라우저로 바로 연 경우에는 모델에 연결되지 않는다. 그때는 예시 답이라고 밝히고 흐름만 보여준다.
+  if (!sample) return emit({ type: 'notice', text: exampleAnswer(text, card) });
+
+  const mark = { changed: false };
+  let sent = '';
+  // 넘기라는 표시는 화면에 보내지 않는다. 표시의 앞부분일 수 있는 꼬리는 붙들어 둔다.
+  const clean = (whole, final) => {
+    let t = whole.split(HANDOFF_MARK).join('');
+    if (!final) for (let n = Math.min(HANDOFF_MARK.length - 1, t.length); n > 0; n -= 1) if (HANDOFF_MARK.startsWith(t.slice(-n))) { t = t.slice(0, -n); break; }
+    return t;
+  };
+  const push = (whole, final) => {
+    const t = clean(whole, final);
+    if (t.startsWith(sent)) { if (t.length > sent.length) emit({ type: 'text', text: t.slice(sent.length) }); sent = t; }
+  };
+  const first = history.length === 0;
+  const messages = [...history, { role: 'user', content: first ? `${RULES}\n파일은 list_files, read_file, write_file 도구로 다뤄요.\n\n---\n\n${text}` : text }];
+  try {
+    const result = await sample(messages, { cache: false, signal, tools: tools(emit, mark), onText: ({ text: whole }) => push(whole || '', false) });
+    const whole = result.text || '';
+    if (clean(whole, true).startsWith(sent)) push(whole, true);
+    else emit({ type: 'text', text: `${sent ? '\n\n' : ''}${clean(whole, true)}` });
+    if (whole.includes(HANDOFF_MARK)) emit({ type: 'handoff' });
+    history = [...messages, { role: 'assistant', content: whole || '(답 없음)' }];
+  } catch (err) {
+    if (signal.aborted) return emit({ type: 'error', message: '답을 받다가 멈췄어요.' });
+    const why = { not_granted: 'Claude 에게 묻는 것을 허용하지 않았어요.', rate_limited: '요청이 많아서 잠시 뒤에 다시 시도해야 해요.' }[err && err.code] || (err && err.message) || '알 수 없는 오류';
+    emit({ type: 'error', message: `Claude 가 답을 끝내지 못했어요. ${why}` });
+  }
+  return mark.changed;
+}
+
+const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+function api(method, parts, body) {
+  if (method === 'GET' && parts[1] === 'state') return json(200, { ...store.state('sample'), save: null });
+  if (parts[1] === 'todos') {
+    if (method === 'POST' && parts.length === 2) return json(201, store.addTodo(body));
+    if (method === 'PATCH' && parts.length === 3) return json(200, store.updateTodo(parts[2], body));
+    if (method === 'DELETE' && parts.length === 3) { store.deleteTodo(parts[2]); return json(200, { ok: true }); }
+  }
+  if (parts[1] === 'focus' && method === 'PUT' && parts.length === 3) return json(200, store.setFocus(parts[2], body.pinned));
+  if (parts[1] === 'notes') {
+    if (method === 'POST' && parts.length === 2) return json(201, store.addNote(body));
+    if (method === 'PUT' && parts.length === 4) return json(200, store.updateNote(parts[2], parts[3], body));
+  }
+  if (parts[1] === 'chat' && parts.length === 2 && method === 'DELETE') { history = []; return json(200, { ok: true }); }
+  return json(404, { error: '찾을 수 없어요.' });
+}
+
+const realFetch = window.fetch.bind(window);
+window.fetch = async (input, init = {}) => {
+  const url = new URL(typeof input === 'string' ? input : input.url, 'http://deskmate.local');
+  if (!url.pathname.startsWith('/api/')) return realFetch(input, init);
+  const method = (init.method || 'GET').toUpperCase();
+  const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  const body = init.body ? JSON.parse(init.body) : {};
+  try {
+    if (parts[1] === 'chat' && method === 'POST') {
+      if (!body.card && !String(body.text || '').trim()) return json(400, { error: '메시지가 비어 있어요.' });
+      const enc = new TextEncoder();
+      const stop = new AbortController();
+      if (init.signal) init.signal.addEventListener('abort', () => stop.abort());
+      return new Response(new ReadableStream({
+        async start(ctrl) {
+          const emit = (ev) => { try { ctrl.enqueue(enc.encode(`${JSON.stringify(ev)}\n`)); } catch { /* 이미 닫힌 경우 */ } };
+          if (init.signal) init.signal.addEventListener('abort', () => { try { ctrl.error(new DOMException('멈춤', 'AbortError')); } catch { /* 이미 닫힌 경우 */ } });
+          const changed = await chatTurn(body, emit, stop.signal);
+          emit({ type: 'done', changed: changed === true });
+          try { ctrl.close(); } catch { /* 이미 닫힌 경우 */ }
+        },
+      }), { status: 200, headers: { 'content-type': 'application/x-ndjson' } });
+    }
+    return api(method, parts, body);
+  } catch (err) {
+    if (err instanceof StoreError) return json(err.status, { error: err.message });
+    console.error(err);
+    return json(500, { error: '체험판에서 오류가 났어요.' });
+  }
+};
+
+await import('../web/app.js');
+</script>
+<script type="module">
+// 위의 모듈들을 순서대로 불러온다. 파일 하나로 열 수 있도록, 각 모듈을 blob 주소로 바꾸고 import 경로를 그 주소로 고친다.
+const ALIAS = { 'node:fs': 'demo/fs.js', 'node:path': 'demo/path.js', 'node:child_process': 'demo/child_process.js' };
+const urls = {};
+const resolve = (from, spec) => {
+  if (ALIAS[spec]) return ALIAS[spec];
+  if (spec.startsWith('/')) return spec.slice(1);
+  const parts = from.split('/').slice(0, -1);
+  for (const seg of spec.split('/')) { if (seg === '..') parts.pop(); else if (seg !== '.') parts.push(seg); }
+  return parts.join('/');
+};
+let last = null;
+for (const el of document.querySelectorAll('script[data-module]')) {
+  const path = el.dataset.module;
+  const code = el.textContent.replace(/(\bfrom\s+|\bimport\s*\(\s*)'([^']+)'/g, (m, head, spec) => {
+    const url = urls[resolve(path, spec)];
+    if (!url) throw new Error(`${path}: ${spec} 을 찾지 못했어요.`);
+    return `${head}'${url}'`;
+  });
+  urls[path] = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+  last = path;
+}
+await import(urls[last]);
+</script>
+</body>
+</html>

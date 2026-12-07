@@ -5,6 +5,7 @@
 - 요구사항: [REQUIREMENTS.md](REQUIREMENTS.md)
 - 설계: [DESIGN.md](DESIGN.md)
 - 화면 시안: [docs/mockup/index.html](docs/mockup/index.html) — 내려받아 브라우저로 열어요. 표시되는 내용은 지어낸 예시예요.
+- 최신 시안: [docs/prototype/index.html](docs/prototype/index.html) — 아직 구현하지 않은 요구사항(FR-31–FR-33)의 모습까지 담았어요. 같은 방법으로 열어요.
 - 짝이 되는 저장소: [thinking-aloud](https://github.com/sj-meliora/thinking-aloud) — deskmate 에서 쓴 고찰을 발행하고 대화하는 곳
 
 ## 실행
