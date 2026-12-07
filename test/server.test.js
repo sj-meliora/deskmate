@@ -74,3 +74,23 @@ test('화면 파일은 내보내고, 데이터와 서버 코드는 주소로 읽
   assert.equal((await fetch(`${base}/sample/todos.json`)).status, 404);
   assert.equal((await fetch(`${base}/web/..%2Fserver%2Fmain.js`)).status, 404);
 });
+
+test('데이터를 바꾼 요청만 커밋할 것이 생겼다고 알린다', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskmate-test-'));
+  fs.cpSync(path.join(ROOT, 'sample'), dir, { recursive: true });
+  let touched = 0;
+  const sync = { touch: () => { touched += 1; }, status: () => ({ state: 'pending', unpushed: 1 }), syncNow: async () => ({ state: 'synced', unpushed: 0 }) };
+  const server = createServer({ store: new Store(dir), mode: 'data', sync });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (url, body) => fetch(base + url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+  assert.equal((await (await fetch(`${base}/api/state`)).json()).save.state, 'pending');
+  assert.equal(touched, 0, '읽기만 하면 알리지 않는다');
+  await post('/api/todos', { title: '' });
+  assert.equal(touched, 0, '거절된 요청은 알리지 않는다');
+  await post('/api/todos', { title: '할 일' });
+  assert.equal(touched, 1);
+  assert.equal((await (await post('/api/sync', {})).json()).state, 'synced');
+});
