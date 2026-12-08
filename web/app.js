@@ -9,9 +9,10 @@ import { cardKey } from '/web/keys.js';
 
 const view = document.getElementById('view');
 let S = null; // 서버에서 받은 상태
+let T = null; // 연결과 토큰의 상태 (FR-35). 토큰의 값은 들어 있지 않다.
 
 // 화면에만 있는 상태. data/ 에는 넣지 않는다 (DP-16).
-const ui = { selected: null, src: 'all', showDone: false, open: {}, note: null, noteEdit: false, noteType: 'all', noteTag: null, noteQuery: '' };
+const ui = { selected: null, src: 'all', showDone: false, open: {}, note: null, noteEdit: false, noteType: 'all', noteTag: null, noteQuery: '', tokenEdit: null, tokenBusy: null };
 
 async function api(method, path, body) {
   const res = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -282,6 +283,19 @@ const VIEWS = {
       ])]),
     ]));
   } },
+  // 연결과 토큰 (FR-35, DP-24). 탭에는 두지 않고 머리말의 단추로 연다.
+  tokens: { name: '연결', hidden: true, draw() {
+    if (!T) { view.appendChild(sec('연결과 토큰', null, [h('p', { class: 'empty', text: '연결 목록을 불러오지 못했어요.' })])); return; }
+    const where = {
+      git: '토큰은 이 PC 의 git 자격 증명 저장소에만 보관해요. 저장한 값은 다시 보여주지 않아요.',
+      memory: 'git 에 자격 증명 도우미가 설정되어 있지 않아서, 토큰을 앱이 켜져 있는 동안에만 기억해요. git config --global credential.helper 로 도우미를 설정하면 다음부터 남아요.',
+      sample: '샘플 데이터로 동작하는 중이라서 PC 의 저장소에 넣지 않아요. 앱을 끄면 사라져요.',
+    }[T.storage];
+    view.appendChild(sec('연결과 토큰', '주소는 config.json 에서 읽어요', [
+      h('p', { class: `tokennote${T.storage === 'memory' ? ' warn' : ''}`, text: where }),
+      ...T.items.map(tokenRow),
+    ]));
+  } },
   notes: { name: '노트', draw() {
     const current = S.notes.find((n) => noteKey(n) === ui.note);
     if (current) return noteDetail(current);
@@ -307,6 +321,52 @@ const VIEWS = {
   } },
 };
 
+/** 연결 하나의 상태를 글로 적는다. */
+function tokenState(i) {
+  if (!i.configured) return { cls: 'off', text: 'config.json 에 주소가 없어요' };
+  if (!i.host) return { cls: 'bad', text: 'config.json 에 적힌 주소의 형식이 맞지 않아요' };
+  if (!i.has) return { cls: 'need', text: '토큰이 없어요' };
+  if (i.check) return i.check.ok ? { cls: 'ok', text: `동작해요 · ${i.check.detail}` } : { cls: 'bad', text: `동작하지 않아요 · ${i.check.detail}` };
+  return { cls: 'has', text: i.canCheck ? '들어 있어요 · 아직 확인하지 않았어요' : '들어 있어요 · 동작하는지는 아직 확인하지 못해요' };
+}
+const tokenAttention = () => Boolean(T && T.items.some((i) => i.host && (!i.has || (i.check && !i.check.ok))));
+
+async function tokenAct(id, method, suffix, body) {
+  ui.tokenBusy = id; render();
+  try {
+    await api(method, `/api/tokens/${encodeURIComponent(id)}${suffix}`, body || {});
+    showError('');
+    ui.tokenEdit = null;
+  } catch (err) { showError(err.message); }
+  try { T = await api('GET', '/api/tokens'); } catch { /* 목록은 앞의 것을 그대로 둔다 */ }
+  ui.tokenBusy = null; render();
+}
+
+function tokenRow(i) {
+  const st = tokenState(i);
+  const busy = ui.tokenBusy === i.id;
+  const head = h('div', { class: 'row' }, [
+    h('span', { class: 'src', text: i.name }),
+    h('span', { class: 'main' }, [h('span', { class: 'title mono', text: i.host || '주소 없음' }), h('span', { class: `sub tokenstate ${st.cls}`, text: busy ? '처리하는 중이에요' : st.text })]),
+    i.host && ui.tokenEdit !== i.id ? h('span', { class: 'tokenacts' }, [
+      h('button', { type: 'button', class: 'btn ghost', disabled: busy, text: i.has ? '바꾸기' : '토큰 넣기', on: { click: () => { ui.tokenEdit = i.id; render(); const el = view.querySelector('.tokenform input'); if (el) el.focus(); } } }),
+      i.has && i.canCheck ? h('button', { type: 'button', class: 'btn ghost', disabled: busy, text: '확인', on: { click: () => tokenAct(i.id, 'POST', '/check') } }) : null,
+      i.has ? h('button', { type: 'button', class: 'btn ghost', disabled: busy, text: '지우기', on: { click: () => { if (window.confirm(`${i.name} (${i.host}) 의 토큰을 지울까요?`)) tokenAct(i.id, 'DELETE', ''); } } }) : null,
+    ]) : null,
+  ]);
+  const el = h('div', { class: 'card tokencard' }, [head]);
+  if (ui.tokenEdit === i.id) {
+    // 입력한 값은 화면에 보이지 않게 하고, 브라우저가 기억하지 않게 한다.
+    const input = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', 'aria-label': `${i.name} 토큰`, placeholder: '토큰을 붙여 넣어요' });
+    el.appendChild(h('form', { class: 'tokenform', on: { submit: (e) => { e.preventDefault(); if (input.value.trim()) tokenAct(i.id, 'PUT', '', { token: input.value }); } } }, [
+      input,
+      h('button', { type: 'submit', class: 'btn', disabled: busy, text: i.canCheck ? '저장하고 확인' : '저장' }),
+      h('button', { type: 'button', class: 'btn ghost', text: '취소', on: { click: () => { ui.tokenEdit = null; render(); } } }),
+    ]));
+  }
+  return el;
+}
+
 async function newNote(type) {
   const note = await act('POST', '/api/notes', { type });
   if (note) openNote(note, true);
@@ -323,10 +383,17 @@ function render() {
   const tabs = document.getElementById('tabs');
   tabs.textContent = '';
   for (const [id, v] of Object.entries(VIEWS)) {
+    if (v.hidden) continue;
     tabs.appendChild(h('a', { href: `#${id}`, 'aria-current': id === cur ? 'page' : null, text: v.name, on: { click: () => { ui.note = null; ui.noteEdit = false; if (id === cur) render(); } } }));
   }
   const when = (iso) => (iso ? `${iso.slice(5, 10)} ${iso.slice(11, 16)}` : '아직 없음');
-  document.getElementById('meta').textContent = `${S.today} · IMS 수집 ${when(S.sync.ims)} · GitHub 갱신 ${when(S.sync.github)}`;
+  const meta = document.getElementById('meta');
+  meta.textContent = '';
+  meta.append(
+    h('span', { text: `${S.today} · IMS 수집 ${when(S.sync.ims)} · GitHub 갱신 ${when(S.sync.github)}` }),
+    // 연결과 토큰을 여는 단추 (FR-35). 토큰이 없거나 동작하지 않는 연결이 있으면 점으로 알린다.
+    h('a', { href: '#tokens', class: `metabtn${cur === 'tokens' ? ' on' : ''}`, title: tokenAttention() ? '토큰이 없거나 동작하지 않는 연결이 있어요' : '연결과 토큰을 관리해요' }, [tokenAttention() ? h('span', { class: 'attn', 'aria-hidden': 'true' }) : null, '연결']),
+  );
   const banner = document.getElementById('banner');
   banner.hidden = S.mode !== 'sample';
   banner.textContent = '샘플 데이터로 동작하고 있어요. 여기서 바꾼 내용은 저장소에 남지 않아요.';
@@ -422,11 +489,13 @@ window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); }
 
 // 대화 중에 Claude 가 노트나 할 일을 고쳤으면 화면을 다시 그린다. 노트를 고치고 있을 때는 입력을 지우지 않도록 그대로 둔다.
 const chatApi = initChat({ onChanged: async () => {
-  try { S = await api('GET', '/api/state'); if (!ui.noteEdit) render(); } catch (err) { showError(err.message); }
+  try { S = await api('GET', '/api/state'); if (!ui.noteEdit && !ui.tokenEdit) render(); } catch (err) { showError(err.message); }
 } });
 
 try {
   S = await api('GET', '/api/state');
+  // 연결 목록은 없어도 나머지 화면은 그대로 동작한다.
+  T = await api('GET', '/api/tokens').catch(() => null);
   render();
 } catch (err) {
   showError(`서버에서 데이터를 받지 못했어요. ${err.message}`);

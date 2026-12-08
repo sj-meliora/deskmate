@@ -32,6 +32,26 @@ npm run init-data
 - 다른 PC 에서는 저장소를 받아서 `npm start` 만 하면 원격의 `data` 브랜치를 자동으로 펼쳐요.
 - 원격이 github.com 이면 이 명령은 거절돼요. 실제 업무 데이터를 github.com 에 올리지 않기 위해서예요.
 
+### 연결과 토큰
+
+IMS · Confluence · 사내 모델 · GitHub 에 쓰는 토큰은 화면 위쪽의 "연결" 단추에서 넣고, 바꾸고, 지워요.
+
+- 연결할 곳의 주소는 `data/config.json` 에 적어요. 아래는 지어낸 예시예요.
+
+  ```json
+  {
+    "ims": { "url": "https://ims.example.com" },
+    "confluence": { "url": "https://wiki.example.com" },
+    "model": { "url": "https://model.example.com" },
+    "github": { "hosts": ["github.example.com", "code.example.org"] }
+  }
+  ```
+
+- 토큰은 이 PC 의 git 자격 증명 저장소에만 보관하고, 저장소의 파일에는 쓰지 않아요. 저장한 값은 화면에 다시 보여주지 않아요.
+- git 에 자격 증명 도우미가 설정되어 있지 않으면, 토큰을 앱이 켜져 있는 동안에만 기억해요. `git config --get credential.helper` 로 확인할 수 있어요.
+- 샘플 데이터로 동작할 때는 PC 의 자격 증명 저장소를 건드리지 않아요.
+- 토큰이 동작하는지 확인하는 기능은 지금 GitHub 에만 있어요.
+
 ### 대화창
 
 화면 오른쪽의 대화창은 [Claude Code](https://code.claude.com/docs) 를 헤드리스로 실행해서 답해요. Claude Code 가 설치되어 있고 로그인되어 있어야 해요.

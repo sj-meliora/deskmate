@@ -1,4 +1,25 @@
 {
-  "ims": { "doneStatuses": ["완료"] },
-  "github": { "repos": ["example/build-tools", "example/test-map", "example/night-log"] }
+  "ims": {
+    "url": "https://ims.example.com",
+    "doneStatuses": [
+      "완료"
+    ]
+  },
+  "confluence": {
+    "url": "https://wiki.example.com"
+  },
+  "model": {
+    "url": "https://model.example.com"
+  },
+  "github": {
+    "hosts": [
+      "github.example.com",
+      "code.example.org"
+    ],
+    "repos": [
+      "example/build-tools",
+      "example/test-map",
+      "example/night-log"
+    ]
+  }
 }

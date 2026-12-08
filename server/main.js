@@ -8,6 +8,7 @@ import { ChatError, ClaudeChat, cardPrompt, needsInhouse } from './chat.js';
 import { ROOT, initData, resolveDataDir } from './datadir.js';
 import { DataSync } from './sync.js';
 import { Store, StoreError } from './store.js';
+import { Tokens } from './tokens.js';
 
 const HOST = '127.0.0.1';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
@@ -109,7 +110,7 @@ async function chatTurn(req, res, body, { chat, sync, store, mode }) {
   return res.end();
 }
 
-export function createServer({ store, mode, sync = null, chat = null }) {
+export function createServer({ store, mode, sync = null, chat = null, tokens = null }) {
   // 데이터를 바꾼 요청이 성공하면 커밋할 것이 생겼다고 알린다 (DP-7).
   const changed = (res, status, body) => { if (sync) sync.touch(); return send(res, status, body); };
   return http.createServer(async (req, res) => {
@@ -150,6 +151,13 @@ export function createServer({ store, mode, sync = null, chat = null }) {
         if (!sync) return send(res, 200, null);
         return send(res, 200, await sync.syncNow());
       }
+      // 토큰 관리 (FR-35, DP-24). 값은 받기만 하고, 어떤 응답에도 돌려주지 않는다.
+      if (parts[1] === 'tokens' && tokens) {
+        if (req.method === 'GET' && parts.length === 2) return send(res, 200, await tokens.list());
+        if (req.method === 'PUT' && parts.length === 3) return send(res, 200, await tokens.save(parts[2], body.token));
+        if (req.method === 'DELETE' && parts.length === 3) return send(res, 200, await tokens.remove(parts[2]));
+        if (req.method === 'POST' && parts.length === 4 && parts[3] === 'check') return send(res, 200, await tokens.check(parts[2]));
+      }
       if (parts[1] === 'chat' && parts.length === 2) {
         if (req.method === 'POST') return await chatTurn(req, res, body, { chat, sync, store, mode });
         // 새 대화를 시작한다. 다음 메시지부터 이전 세션을 이어 가지 않는다.
@@ -176,7 +184,10 @@ async function main() {
   // 샘플로 동작할 때는 임시 폴더라서 커밋할 것이 없다.
   const sync = mode === 'data' ? new DataSync(dir) : null;
   if (sync) await sync.start();
-  const server = createServer({ store: new Store(dir), mode, sync, chat: new ClaudeChat({ cwd: dir }) });
+  const store = new Store(dir);
+  // 샘플 데이터로 동작할 때는 PC 의 자격 증명 저장소를 건드리지 않는다.
+  const tokens = new Tokens({ config: () => store.config(), memoryOnly: mode !== 'data' });
+  const server = createServer({ store, mode, sync, chat: new ClaudeChat({ cwd: dir }), tokens });
   server.listen(port, HOST, () => {
     console.log(`deskmate: http://${HOST}:${port}`);
     if (reason) console.log(reason);
